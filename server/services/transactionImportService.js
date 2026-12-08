@@ -1,4 +1,5 @@
 import { AppError } from '../lib/errors.js';
+import { parseCsvDate, parseCsvMoney } from './csvValues.js';
 
 const REQUIRED_COLUMNS = ['date', 'description', 'amount', 'type'];
 const MAX_ROWS = 500;
@@ -65,10 +66,11 @@ export function parseTransactionCsv(csvText, userId) {
     const rowNumber = index + 2;
     const dateText = cell(row, indexes.date);
     const description = cell(row, indexes.description);
-    const amountValue = Number(cell(row, indexes.amount));
+    if (row.length !== headers.length) throw new AppError(400, 'CSV_INVALID_ROW', 'Each row must have the same column count as the header.');
+    const amountValue = parseCsvMoney(cell(row, indexes.amount));
     const rawType = cell(row, indexes.type).toLowerCase();
     const type = normalizeType(rawType, amountValue);
-    const occurredAt = parseDate(dateText);
+    const occurredAt = parseCsvDate(dateText);
 
     if (!occurredAt) throw new AppError(400, 'CSV_INVALID_DATE', `Row ${rowNumber} has an invalid date`);
     if (!description) throw new AppError(400, 'CSV_INVALID_DESCRIPTION', `Row ${rowNumber} is missing a description`);
@@ -101,11 +103,6 @@ function normalizeType(rawType, amount) {
   if (rawType === 'debit') return 'expense';
   if (!rawType && Number.isFinite(amount)) return amount < 0 ? 'expense' : 'income';
   return null;
-}
-
-function parseDate(value) {
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
 function parseCsvRows(text) {

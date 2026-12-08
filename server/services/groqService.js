@@ -4,6 +4,10 @@ import { AppError } from '../lib/errors.js';
 
 const missingConfigMessage = 'AI features are not configured. Please add GROQ_API_KEY on the server.';
 
+export function aiNarrationAvailable() {
+  return Boolean(env.AI_FEATURES_ENABLED && process.env.GROQ_API_KEY);
+}
+
 export function assertAiConfigured() {
   if (!env.AI_FEATURES_ENABLED) {
     throw new AppError(503, 'AI_FEATURES_DISABLED', 'AI features are currently disabled.');

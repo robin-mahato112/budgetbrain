@@ -81,6 +81,17 @@ describe('chat API', () => {
     expect(JSON.stringify(response.body)).not.toContain('test-groq-key');
   });
 
+  it('sends only the four reviewed amounts and currency after explicit sharing', async () => {
+    const summary = { currency: 'AUD', currentBalance: 1000, billsDueByPayday: 600, safetyBuffer: 100, safeToSpend: 300 };
+    const explain = body => request(createApp()).post('/api/ai/explain-safe-to-spend').set('Authorization', `Bearer ${token}`).send(body);
+    expect((await explain({ summary })).status).toBe(400);
+    expect((await explain({ shareWithGroq: true, summary: { ...summary, currentBalance: 1001 } })).status).toBe(409);
+    expect(groqCreate).not.toHaveBeenCalled();
+    expect((await explain({ shareWithGroq: true, summary })).status).toBe(200);
+    expect(JSON.parse(groqCreate.mock.calls[0][0].messages[1].content)).toEqual(summary);
+    expect(prismaMock.transaction.findMany).not.toHaveBeenCalled();
+  });
+
   it('fails gracefully when GROQ_API_KEY is missing', async () => {
     delete process.env.GROQ_API_KEY;
     const response = await request(createApp())

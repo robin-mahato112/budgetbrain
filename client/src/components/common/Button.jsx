@@ -8,7 +8,7 @@ export default function Button({
 }) {
   return (
     <button className={`button button--${variant} button--${size} ${className}`} {...props}>
-      {Icon && <Icon size={17} aria-hidden="true" />}
+      {Icon && <Icon size={size === 'small' ? 14 : 15} aria-hidden="true" />}
       <span>{children}</span>
     </button>
   );

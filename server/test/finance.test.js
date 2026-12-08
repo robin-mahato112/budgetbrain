@@ -7,8 +7,10 @@ vi.mock('../services/financialStateService.js', () => ({ getFinancialState: vi.f
 
 const userId = '3da104e7-75c7-4d9f-8b16-b2e129cd92db';
 const prismaMock = vi.hoisted(() => ({
+  $transaction: vi.fn(), $queryRaw: vi.fn(),
   user: { findUnique: vi.fn() },
-  transaction: { findMany: vi.fn(), create: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn() },
+  transaction: { findMany: vi.fn(), create: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+  recurringTransactionPattern: { upsert: vi.fn() },
   transactionGroup: vi.fn(),
   savingsGoal: { findMany: vi.fn() },
   debt: { findMany: vi.fn() },
@@ -19,6 +21,7 @@ const token = jwt.sign({ id: userId }, process.env.JWT_SECRET);
 
 describe('finance API', () => {
   beforeEach(() => {
+    prismaMock.$transaction.mockImplementation(operation => operation(prismaMock));
     getFinancialState.mockResolvedValue(financialStateFixture);
     prismaMock.user.findUnique.mockResolvedValue({ id: userId, name: 'Test', email: 'test@example.com', role: 'USER' });
     prismaMock.transaction.groupBy = prismaMock.transactionGroup;
@@ -67,6 +70,37 @@ describe('finance API', () => {
     expect(response.status).toBe(201);
     expect(response.body.amount).toBe(2500);
     expect(response.body.type).toBe('income');
+  });
+
+  it('lists only live ledger entries and preserves a deleted purchase receipt', async () => {
+    const id = '310f52c4-eaf5-4ae0-8483-11da69b56725';
+    prismaMock.transaction.findMany.mockResolvedValue([]);
+    const auth = 'Bearer ' + token;
+    expect((await request(createApp()).get('/api/finance/transactions').set('Authorization', auth)).status).toBe(200);
+    expect(prismaMock.transaction.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
+      userId, deletedAt: null, source: { not: 'demo_balance' },
+    } }));
+    prismaMock.transaction.updateMany.mockResolvedValue({ count: 1 });
+    expect((await request(createApp()).delete('/api/finance/transactions/' + id).set('Authorization', auth)).status).toBe(204);
+    expect(prismaMock.transaction.updateMany).toHaveBeenCalledWith({
+      where: { id, userId, deletedAt: null, source: 'purchase_check' }, data: { deletedAt: expect.any(Date) },
+    });
+    expect(prismaMock.transaction.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('suggests a monthly ledger expense for review without overwriting an earlier decision', async () => {
+    const id = '310f52c4-eaf5-4ae0-8483-11da69b56725';
+    const occurredAt = new Date('2027-01-31T00:00:00Z');
+    const record = { id, merchant: 'City fare', amount: 44.56, currency: 'AUD', occurredAt };
+    prismaMock.transaction.findFirst.mockResolvedValue(record);
+    prismaMock.recurringTransactionPattern.upsert.mockImplementation(args => Promise.resolve({ ...args.create, id }));
+    const result = await request(createApp()).post('/api/finance/transactions/' + id + '/recurring')
+      .set('Authorization', 'Bearer ' + token).send({ cadence: 'MONTHLY' });
+    expect(result.status).toBe(201);
+    expect(result.body).toMatchObject({ protectionStatus: 'PENDING', nextExpectedAt: '2027-02-28T00:00:00.000Z' });
+    expect(prismaMock.recurringTransactionPattern.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({ userId, scheduleAnchor: occurredAt }), update: {},
+    }));
   });
 
   it('rejects unclear one-letter transaction descriptions', async () => {
@@ -215,7 +249,7 @@ describe('finance API', () => {
 
     expect(response.status).toBe(201);
     expect(response.body.status).toBe('NEEDS_CONFIRMATION');
-    expect(response.body.extractionStatus).toMatch(/AI_DETECTED|MANUAL_FALLBACK/);
+    expect(response.body.extractionStatus).toBe('TEXT_PREVIEW');
     expect(response.body.extractedData.merchant).toContain('Woolworths');
     expect(prismaMock.transaction.create).not.toHaveBeenCalled();
   });
@@ -228,7 +262,7 @@ describe('finance API', () => {
       .send('not supported');
     expect(rejected.status).toBe(400);
 
-    prismaMock.transaction.create.mockResolvedValue({ id: 'd2ccf8ba-930f-45b3-ac78-0e2fd71536f3', amount: 1400, type: 'INCOME' });
+    prismaMock.transaction.createMany.mockResolvedValue({ count: 1 });
     const upload = await request(createApp())
       .post('/api/finance/documents/upload')
       .set('Authorization', `Bearer ${token}`)
@@ -243,7 +277,7 @@ describe('finance API', () => {
       .send({ editedData: { ...upload.body.extractedData, netPay: 1400 } });
 
     expect(confirmed.status).toBe(201);
-    expect(prismaMock.transaction.create.mock.calls[0][0].data).toMatchObject({
+    expect(prismaMock.transaction.createMany.mock.calls[0][0].data[0]).toMatchObject({
       userId,
       amount: 1400,
       type: 'INCOME',
@@ -291,7 +325,7 @@ describe('finance API', () => {
     });
     const saved = prismaMock.transaction.createMany.mock.calls[0][0].data;
     expect(saved[0]).toMatchObject({ userId, source: 'demo_balance', merchant: 'Demo bank balance' });
-    expect(saved.some((item) => item.userId === userId && item.source === 'demo_bank' && item.merchant === 'Rent')).toBe(true);
+    expect(saved.some((item) => item.userId === userId && item.source === 'demo_bank' && item.merchant === 'RENT REF 2841')).toBe(true);
     expect(saved.every((item) => item.userId === userId)).toBe(true);
   });
 

@@ -1,60 +1,19 @@
-# Bank Sync
+# Financial sources
 
-BudgetBrain currently includes a Mock Bank Provider for portfolio and demo review.
+**Financial Sources** lets a signed-in user load fictional history, compare a bank-style snapshot with their entered balance, or preview a transaction CSV.
 
-This does not connect to a real bank. It simulates bank syncing by importing realistic demo balances, income deposits, rent, food basics, transport, bills, debt repayments, subscriptions and flexible spending.
+## Local sample scenarios
 
-## Current Implementation
+| Scenario | What to try |
+| --- | --- |
+| Steady fortnight with an irregular utility bill | Review a payroll deposit, rent and an energy adjustment. |
+| Reduced shifts with rent approaching | Compare pay from different weeks and inspect the refund. |
+| Late payroll and an unexpected repair | Preview an overdrawn balance and inspect the resulting shortfall. |
+| Student with mixed shifts and study costs | Review wages, tutoring income and study expenses together. |
+| Renter with quarterly water and monthly internet | Distinguish bill evidence from the expenses explicitly protected in the plan. |
 
-- Mock Bank Provider.
-- Demo transactions.
-- Demo balance snapshot.
-- Demo income detection.
-- Demo protected essentials detection through category rules.
-- Money Pressure recalculation after sync.
-- Demo data is linked to the authenticated user.
-- Disconnect removes only the current user's demo bank data.
+Loading a scenario replaces the signed-in user's existing sample history in one database transaction. Entered balances, protected costs and imported transactions stay in place. When the plan has no entered balance the dashboard can use its sample snapshot. When an entered balance exists, choose **Compare sample balance** to see the difference and confirm any replacement. Removing the sample deletes only that user's sample history.
 
-## Demo Scenarios
+## Basiq Hooli sandbox
 
-- Freedom Demo.
-- Watch Demo.
-- Recovery Demo.
-- Student Worker Demo.
-- Renter Demo.
-
-## Data Flow
-
-```text
-Demo Bank Provider
-  v
-Bank Sync Service
-  v
-Normalise Transactions
-  v
-Detect Income + Protected Essentials
-  v
-Safe-to-Spend Engine
-  v
-Money Pressure Engine
-  v
-Dashboard + Mini Guard
-```
-
-## Provider Interface
-
-```text
-connectBank(userId, scenario)
-syncAccounts(userId)
-getBalances(userId)
-getTransactions(userId)
-disconnectBank(userId)
-```
-
-## Future Implementation
-
-- Replace Mock Bank Provider with an Open Banking / CDR provider.
-- Keep the same bankSyncService interface.
-- Use consent-based bank data access.
-- Never store bank credentials directly.
-- Store provider tokens securely if a real provider requires them.
+A developer can configure one test account for a specified BudgetBrain user. The account balance is read on demand for comparison. Only a confirmed replacement affects the user's entered balance. The setup guide lists prerequisites, server settings, snapshot limits and the complete workflow. [Configure and test balance reconciliation](basiq-sandbox.md)

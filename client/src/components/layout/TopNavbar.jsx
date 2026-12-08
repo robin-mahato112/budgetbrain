@@ -45,10 +45,10 @@ export default function TopNavbar() {
       <div className="top-navbar__actions">
         <div className="sync-pill" aria-label="Sync status">
           <ShieldCheck size={16} />
-          <span>{insights?.demoBank?.connected ? 'Demo Bank Connected' : 'No bank data connected'}</span>
+          <span>{insights?.demoBank?.connected ? 'Fictional sample data' : 'Manual snapshot'}</span>
           <strong>{insights?.confidence?.level || 'Not Ready'}</strong>
         </div>
-        <div className="profile-menu" ref={menuRef}>
+        <div className="profile-menu" ref={menuRef} onKeyDown={(event) => { if (event.key === 'Escape') { setOpen(false); menuRef.current?.querySelector('button')?.focus(); } }}>
           <button className="profile-button" onClick={() => setOpen((value) => !value)} aria-label="Open account menu" aria-expanded={open}>
             <UserRound size={18} /><span>{user?.name || 'Profile'}</span>
           </button>

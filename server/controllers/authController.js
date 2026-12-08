@@ -77,9 +77,18 @@ export async function exportMyData(req, res) {
       incomeFrequency: true,
       safetyBuffer: true,
       holidayPaydayRule: true,
+      lastPayday: true,
+      balanceUpdatedAt: true,
+      lastActualIncome: true,
+      incomeVaries: true,
+      onboardingCompletedAt: true,
+      noEssentialsConfirmed: true,
+      planHistory: { orderBy: { id: 'asc' }, select: {
+        id: true, entity: true, entityId: true, label: true, operation: true, changes: true, createdAt: true,
+      } },
     },
   });
-  res.json({ exportedAt: new Date().toISOString(), data });
+  res.set('Cache-Control', 'private, no-store').json({ exportedAt: new Date().toISOString(), data });
 }
 
 export async function deleteMyAccount(req, res) {

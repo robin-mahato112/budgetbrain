@@ -14,7 +14,8 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && error.config?.headers?.Authorization) {
+    const sessionErrors = ['AUTH_REQUIRED', 'INVALID_TOKEN', 'USER_NOT_FOUND'];
+    if (error.response?.status === 401 && error.config?.headers?.Authorization && sessionErrors.includes(error.response.data?.error?.code)) {
       localStorage.removeItem('token');
       window.dispatchEvent(new CustomEvent('budgetbrain:unauthorized'));
     }

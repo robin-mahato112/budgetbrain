@@ -15,6 +15,45 @@ const { createApp } = await import('../app.js');
 const token = jwt.sign({ id: userId }, process.env.JWT_SECRET);
 
 describe('financial-state API ownership and purchase contract', () => {
+  it('pauses a bill without resetting its frequency, classification or currency', async () => {
+    const existing = { id: costId, userId, name: 'Rent', amount: 278.65, currency: 'AUD', classification: 'ADJUSTABLE_ESSENTIAL', frequency: 'WEEKLY', enabled: true };
+    db.protectedCost.findFirst.mockResolvedValue(existing);
+    db.protectedCost.update.mockResolvedValue({ ...existing, enabled: false });
+    const response = await request(createApp()).patch('/api/finance/protected-costs/' + costId)
+      .set('Authorization', `Bearer ${token}`).send({ enabled: false });
+    expect(response.status).toBe(200);
+    expect(db.protectedCost.update).toHaveBeenCalledWith({ where: { id: costId }, data: { enabled: false } });
+  });
+  it.each([0.001, 100000001])('rejects an invalid purchase amount %s', async amount => {
+    const response = await request(createApp()).post('/api/finance/affordability')
+      .set('Authorization', `Bearer ${token}`).send({ amount });
+    expect(response.status).toBe(400);
+  });
+  it('rejects oversized CSV and unsupported file types', async () => {
+    const oversized = await request(createApp()).post('/api/finance/transactions/import/preview')
+      .set('Authorization', `Bearer ${token}`).set('Content-Type', 'text/csv').send('x'.repeat(1024 * 1024 + 1));
+    expect(oversized.status).toBe(413);
+    expect(oversized.body.error.code).toBe('UPLOAD_TOO_LARGE');
+    const wrongType = await request(createApp()).post('/api/finance/transactions/import/preview')
+      .set('Authorization', `Bearer ${token}`).set('Content-Type', 'application/octet-stream').send('not csv');
+    expect(wrongType.status).toBe(415);
+    const wrongName = await request(createApp()).post('/api/finance/transactions/import/preview')
+      .set('Authorization', `Bearer ${token}`).set('Content-Type', 'text/csv').set('X-File-Name', 'payload.exe').send('date,amount\n2026-10-09,12');
+    expect(wrongName.status).toBe(400);
+  });
+  it('allows the production frontend to preflight payday PUT and mapped CSV headers', async () => {
+    const response = await request(createApp()).options('/api/finance/payday')
+      .set('Origin', process.env.CLIENT_URL).set('Access-Control-Request-Method', 'PUT')
+      .set('Access-Control-Request-Headers', 'Authorization,Content-Type,X-Column-Mapping');
+    expect(response.status).toBe(204);
+    expect(response.headers['access-control-allow-methods']).toContain('PUT');
+    expect(response.headers['access-control-allow-headers']).toContain('X-Column-Mapping');
+  });
+  it('rejects fractional cents before persistence', async () => {
+    const response = await request(createApp()).post('/api/finance/protected-costs').set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Phone', amount: 0.001, currency: 'AUD', frequency: 'MONTHLY', nextDueDate: '2026-10-09', category: 'UTILITIES', classification: 'FIXED' });
+    expect(response.status).toBe(400);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     const payday = new Date(); payday.setUTCDate(payday.getUTCDate() + 7);

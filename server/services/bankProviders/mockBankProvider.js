@@ -1,146 +1,59 @@
 import { cleanCategory } from '../transactionImportService.js';
+import { sydneyDay } from '../scheduleService.js';
 
-const now = () => new Date();
-
+// Fictional, deliberately uneven examples. Never an account balance reconciliation.
 const scenarios = {
-  freedom: {
-    label: 'Freedom Demo',
-    balance: 900,
-    nextPayday: 'Friday',
-    income: { merchant: 'Salary', amount: 1400, frequency: 'weekly' },
-    transactions: [
-      income('Salary', 1400),
-      expense('Rent', 300),
-      expense('Woolworths', 82.4),
-      expense('Petrol', 65.2),
-      expense('Phone bill', 45),
-      expense('Netflix', 22.99),
-      expense('Cafe', 18.5),
-      expense('Loan repayment', 180),
-    ],
-  },
-  watch: {
-    label: 'Watch Demo',
-    balance: 620,
-    nextPayday: 'Friday',
-    income: { merchant: 'Salary', amount: 1400, frequency: 'weekly' },
-    transactions: [
-      income('Salary', 1400),
-      expense('Rent', 300),
-      expense('Phone bill', 45),
-      expense('Loan repayment', 180),
-      expense('Fuel estimate', 15),
-      expense('Dining', 180),
-      expense('Groceries', 120, 'Other'),
-      expense('Subscriptions', 55, 'Other'),
-    ],
-  },
-  recovery: {
-    label: 'Recovery Demo',
-    balance: -180,
-    nextPayday: 'Friday',
-    income: { merchant: 'Salary', amount: 1400, frequency: 'weekly' },
-    transactions: [
-      income('Salary', 1400),
-      expense('Food basics', 90, 'Groceries'),
-      expense('Transport', 70, 'Transport'),
-      expense('Overdraft fee', 15, 'Other'),
-      expense('Dining', 45),
-      expense('Fuel', 60, 'Other'),
-      expense('Emergency shortfall', 1400, 'Other'),
-    ],
-  },
-  student: {
-    label: 'Student Worker Demo',
-    balance: 480,
-    nextPayday: 'Thursday',
-    income: { merchant: 'Kitchen job payroll', amount: 850, frequency: 'weekly' },
-    transactions: [
-      income('Kitchen job payroll', 850),
-      expense('Room rent', 250),
-      expense('Opal transport', 50),
-      expense('Aldi groceries', 90),
-      expense('Phone bill', 35),
-      expense('University study cost', 40, 'Other'),
-      expense('Cafe', 28),
-    ],
-  },
-  renter: {
-    label: 'Renter Demo',
-    balance: 760,
-    nextPayday: 'Friday',
-    income: { merchant: 'Payroll', amount: 1200, frequency: 'weekly' },
-    transactions: [
-      income('Payroll', 1200),
-      expense('Rent', 420),
-      expense('Groceries', 120),
-      expense('Transport', 80),
-      expense('Electricity bill', 90, 'Bills'),
-      expense('Debt repayment', 100),
-      expense('Takeaway', 55, 'Dining'),
-    ],
-  },
+  freedom: { label: 'Steady fortnight, irregular utility bill', balance: 1248.37, paydayDays: 9,
+    income: { merchant: 'HARBOUR HOSPITALITY PAY', amount: 1684.73, frequency: 'fortnightly' },
+    rows: [['HARBOUR HOSPITALITY PAY', 1684.73, 'INCOME', 5], ['RENT REF 2841', 557.30, 'EXPENSE', 4],
+      ['WOOLWORTHS 1198 NEWTOWN', 67.83, 'EXPENSE', 3], ['OPAL TOP UP', 23.40, 'EXPENSE', 2],
+      ['AGL ENERGY ADJUSTMENT', 143.76, 'EXPENSE', 1], ['SQ *CORNER CAFE', 6.80, 'EXPENSE', 0]] },
+  watch: { label: 'Reduced shifts, rent approaching', balance: 486.19, paydayDays: 8,
+    income: { merchant: 'CASUAL PAY WK41', amount: 784.65, frequency: 'weekly' },
+    rows: [['CASUAL PAY WK40', 923.18, 'INCOME', 12], ['CASUAL PAY WK41', 784.65, 'INCOME', 5],
+      ['RENT REF 2841', 278.65, 'EXPENSE', 4], ['ALDI MARRICKVILLE', 58.27, 'EXPENSE', 3],
+      ['UBER TRIP HELP.UBER', 18.93, 'EXPENSE', 2], ['AMAYSIM MOBILE', 29.90, 'EXPENSE', 1],
+      ['KMART REFUND', 14.75, 'INCOME', 0]] },
+  recovery: { label: 'Late payroll and an unexpected repair', balance: -73.42, paydayDays: 10,
+    income: { merchant: 'PAYROLL DELAYED', amount: 1136.82, frequency: 'fortnightly' },
+    rows: [['PAYROLL PRIOR CYCLE', 1136.82, 'INCOME', 18], ['RENT REF 2841', 557.30, 'EXPENSE', 11],
+      ['TYREPOWER REPAIR', 286.45, 'EXPENSE', 6], ['CHEMIST WAREHOUSE', 24.89, 'EXPENSE', 3],
+      ['COLES 0876', 43.17, 'EXPENSE', 2], ['OVERDRAWN FEE', 5.00, 'EXPENSE', 1]] },
+  student: { label: 'Student: mixed shifts and study costs', balance: 318.76, paydayDays: 6,
+    income: { merchant: 'CAMPUS CAFE PAY', amount: 642.83, frequency: 'weekly' },
+    rows: [['CAMPUS CAFE PAY', 642.83, 'INCOME', 3], ['TUTORING TRANSFER', 76.50, 'INCOME', 8],
+      ['ROOM RENT REF 83', 247.50, 'EXPENSE', 2], ['OFFICEWORKS PRINT', 13.64, 'EXPENSE', 1],
+      ['OPAL TOP UP', 18.70, 'EXPENSE', 1], ['ALDI STORES', 46.81, 'EXPENSE', 0]] },
+  renter: { label: 'Renter: quarterly water and monthly internet', balance: 892.46, paydayDays: 12,
+    income: { merchant: 'FORTNIGHTLY PAY', amount: 1846.29, frequency: 'fortnightly' },
+    rows: [['FORTNIGHTLY PAY', 1846.29, 'INCOME', 2], ['RENT UNIT 4', 673.50, 'EXPENSE', 1],
+      ['SYDNEY WATER QTR', 118.43, 'EXPENSE', 8], ['AUSSIE BROADBAND', 89.00, 'EXPENSE', 4],
+      ['WOOLWORTHS METRO', 72.36, 'EXPENSE', 3], ['7 ELEVEN FUEL', 61.27, 'EXPENSE', 0]] },
 };
-
+const dateAt = days => { const date = sydneyDay(); date.setUTCDate(date.getUTCDate() + days); return date; };
 export function listDemoBankScenarios() {
-  return Object.entries(scenarios).map(([id, scenario]) => ({
-    id,
-    label: scenario.label,
-    balance: scenario.balance,
-    nextPayday: scenario.nextPayday,
-  }));
+  return Object.entries(scenarios).map(([id, item]) => ({ id, label: item.label, balance: item.balance, nextPayday: dateAt(item.paydayDays).toISOString().slice(0, 10) }));
 }
-
-export async function connectDemoBank(scenarioId = 'freedom') {
-  return scenarioFor(scenarioId);
-}
-
-export async function syncDemoAccounts(connection) {
-  return scenarioFor(connection.scenario);
-}
-
+export async function connectDemoBank(scenarioId = 'freedom') { return scenarioFor(scenarioId); }
+export async function syncDemoAccounts(connection) { return scenarioFor(connection.scenario); }
 export async function getDemoBalances(connection) {
   const scenario = scenarioFor(connection.scenario);
-  return [{ id: `demo-${connection.scenario}-spend`, name: 'Demo Everyday Account', balance: scenario.balance }];
+  return [{ id: 'demo-' + scenario.scenario + '-spend', name: 'Fictional Everyday Account', balance: scenario.balance }];
 }
-
-export async function getDemoTransactions(connection) {
-  return scenarioFor(connection.scenario).transactions;
-}
-
-export async function disconnectDemoBank() {
-  return { disconnected: true };
-}
-
+export async function getDemoTransactions(connection) { return scenarioFor(connection.scenario).transactions; }
+export async function disconnectDemoBank() { return { disconnected: true }; }
 function scenarioFor(scenarioId) {
-  const scenario = scenarios[scenarioId] || scenarios.freedom;
+  const id = Object.hasOwn(scenarios, scenarioId) ? scenarioId : 'freedom';
+  const item = scenarios[id];
   return {
-    ...scenario,
-    scenario: scenarioId in scenarios ? scenarioId : 'freedom',
-    provider: 'mock-bank',
-    connectedAt: now(),
-    disclaimer: 'This is demo bank data for portfolio/testing only. No real bank account is connected.',
-  };
-}
-
-function income(merchant, amount) {
-  return {
-    merchant,
-    description: merchant,
-    amount,
-    type: 'INCOME',
-    category: 'Income',
-    occurredAt: now(),
-  };
-}
-
-function expense(merchant, amount, forcedCategory) {
-  return {
-    merchant,
-    description: merchant,
-    amount,
-    type: 'EXPENSE',
-    category: forcedCategory || cleanCategory('', merchant, 'expense'),
-    occurredAt: now(),
+    label: item.label, balance: item.balance, income: item.income,
+    nextPayday: dateAt(item.paydayDays).toISOString().slice(0, 10),
+    scenario: id, provider: 'mock-bank', connectedAt: new Date(),
+    disclaimer: 'Fictional sample history only. No real bank account is connected. Manually confirm your balance, payday and bills.',
+    transactions: item.rows.map(([merchant, amount, type, daysAgo]) => ({
+      merchant, description: merchant, amount, type,
+      category: type === 'INCOME' ? 'Income' : cleanCategory('', merchant, 'expense'),
+      occurredAt: dateAt(-daysAgo),
+    })),
   };
 }

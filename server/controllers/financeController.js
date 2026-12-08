@@ -2,21 +2,21 @@ import { AppError } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
 import { buildMonthlyInsights, monthBounds } from '../services/financialContextService.js';
 import { getFinancialState } from '../services/financialStateService.js';
-import { assessPurchase } from '../services/purchaseAssessmentService.js';
 import {
   deletePendingDocument,
-  getPendingDocument,
+  confirmPendingDocument,
   listPendingDocuments,
-  parseQuickAddText,
   publicDocument,
   uploadAndExtract,
 } from '../services/documentExtractionService.js';
+import { previewSentence } from '../services/smartEntryService.js';
 import { cleanCategory, isUnclearDescription, parseTransactionCsv } from '../services/transactionImportService.js';
 import { confirmCsvImport, createCsvPreview, deleteCsvImport, listCsvImports } from '../services/csvImportService.js';
 import { TRANSACTION_CATEGORIES, categoryLabel, merchantKey } from '../services/categorisationService.js';
 import { detectRecurringTransactions } from '../services/recurrenceService.js';
 import { convertCurrency } from '../services/currencyService.js';
 import { forecastPayday, holidaysFor } from '../services/holidayService.js';
+import { sydneyDay, nextOccurrence, MAX_FORECAST_DAYS } from '../services/scheduleService.js';
 
 const number = (value) => Number(value);
 const monthStart = (value = new Date()) => monthBounds(value).start;
@@ -27,7 +27,7 @@ export async function getFinanceSummary(req, res) {
   const start = monthStart();
   const end = nextMonth();
   const [transactions, goals, debts] = await Promise.all([
-    prisma.transaction.findMany({ where: { userId: req.user.id, occurredAt: { gte: start, lt: end } } }),
+    prisma.transaction.findMany({ where: { userId: req.user.id, deletedAt: null, source: { not: 'demo_balance' }, occurredAt: { gte: start, lt: end } } }),
     prisma.savingsGoal.findMany({ where: { userId: req.user.id } }),
     prisma.debt.findMany({ where: { userId: req.user.id } }),
   ]);
@@ -43,7 +43,7 @@ export async function getSpendingTrend(req, res) {
   const now = new Date();
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
   const transactions = await prisma.transaction.findMany({
-    where: { userId: req.user.id, type: 'EXPENSE', occurredAt: { gte: start } },
+    where: { userId: req.user.id, deletedAt: null, source: { not: 'demo_balance' }, type: 'EXPENSE', occurredAt: { gte: start } },
   });
   const months = Array.from({ length: 6 }, (_, index) => {
     const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + index, 1));
@@ -70,7 +70,7 @@ export async function listBudgets(req, res) {
     prisma.budget.findMany({ where: { userId: req.user.id, month }, orderBy: { category: 'asc' } }),
     prisma.transaction.groupBy({
       by: ['category'],
-      where: { userId: req.user.id, type: 'EXPENSE', occurredAt: { gte: month, lt: nextMonth(month) } },
+      where: { userId: req.user.id, deletedAt: null, source: { not: 'demo_balance' }, type: 'EXPENSE', occurredAt: { gte: month, lt: nextMonth(month) } },
       _sum: { amount: true },
     }),
   ]);
@@ -119,6 +119,7 @@ export async function listTransactions(req, res) {
   const transactions = await prisma.transaction.findMany({
     where: {
       userId: req.user.id,
+      deletedAt: null,
       source: { not: 'demo_balance' },
       ...(search ? {
         OR: [
@@ -173,33 +174,44 @@ export async function createTransaction(req, res) {
 }
 
 export async function getPaydayForecast(req, res) {
-  const user = await prisma.user.findUnique({ where: { id: req.user.id }, select: { nextPayday: true, paydayConfirmed: true, holidayPaydayRule: true, countryCode: true, currentBalance: true, expectedIncome: true, incomeFrequency: true, safetyBuffer: true } });
+  const user = await prisma.user.findUnique({ where: { id: req.user.id }, select: { nextPayday: true, paydayConfirmed: true, holidayPaydayRule: true, countryCode: true, currentBalance: true, expectedIncome: true, incomeFrequency: true, safetyBuffer: true, incomeVaries: true } });
   if (!user?.nextPayday) return res.json({ nextPayday: null, paydayConfirmed: false, requiresConfirmation: false });
   const holidays = await holidaysFor(user.countryCode, user.nextPayday.getUTCFullYear());
-  res.json({ ...forecastPayday(user.nextPayday, holidays, user.holidayPaydayRule), paydayConfirmed: user.paydayConfirmed, countryCode: user.countryCode, currentBalance: number(user.currentBalance), expectedIncome: number(user.expectedIncome), incomeFrequency: user.incomeFrequency, safetyBuffer: number(user.safetyBuffer) });
+  res.json({ ...forecastPayday(user.nextPayday, holidays, user.holidayPaydayRule), paydayConfirmed: user.paydayConfirmed, countryCode: user.countryCode, currentBalance: number(user.currentBalance), expectedIncome: number(user.expectedIncome), incomeFrequency: user.incomeFrequency, safetyBuffer: number(user.safetyBuffer), incomeVaries: user.incomeVaries });
 }
 
 export async function savePaydayForecast(req, res) {
   const nextPayday = new Date(req.body.nextPayday);
   const behaviour = req.body?.holidayPaydayRule ? String(req.body.holidayPaydayRule).toUpperCase() : null;
   if (behaviour && !['PREVIOUS_BUSINESS_DAY', 'NEXT_BUSINESS_DAY', 'SAME_DATE', 'MANUAL'].includes(behaviour)) throw new AppError(400, 'INVALID_PAYDAY_RULE', 'Payday holiday preference is invalid');
+  const owner = await prisma.user.findUnique({ where: { id: req.user.id }, select: { countryCode: true, currentBalance: true } });
+  const year = nextPayday.getUTCFullYear();
+  const years = [year];
+  if (nextPayday.getUTCMonth() === 0) years.push(year - 1);
+  if (nextPayday.getUTCMonth() === 11) years.push(year + 1);
+  const calendars = await Promise.all(years.map(value => holidaysFor(owner.countryCode, value)));
+  const forecast = forecastPayday(nextPayday, calendars.flat(), behaviour);
+  const days = (forecast.forecastDate - sydneyDay()) / 86400000;
+  if (days < 0 || days > MAX_FORECAST_DAYS) throw new AppError(400, 'INVALID_PAYDAY', 'Choose an upcoming pay date within the next year.');
+  if (forecast.requiresConfirmation) return res.json({ ...forecast, paydayConfirmed: false, saved: false });
   const user = await prisma.user.update({ where: { id: req.user.id }, data: {
-    nextPayday, paydayConfirmed: req.body.paydayConfirmed, holidayPaydayRule: behaviour,
-    currentBalance: req.body.currentBalance, expectedIncome: req.body.expectedIncome,
+    nextPayday: forecast.forecastDate, paydayConfirmed: req.body.paydayConfirmed, holidayPaydayRule: behaviour,
+    ...(req.body.balanceReviewed !== false || owner.currentBalance == null ? { currentBalance: req.body.currentBalance, balanceUpdatedAt: new Date() } : {}),
+    expectedIncome: req.body.expectedIncome,
     incomeFrequency: req.body.incomeFrequency, safetyBuffer: req.body.safetyBuffer,
+    ...(req.body.incomeVaries !== undefined ? { incomeVaries: req.body.incomeVaries } : {}),
   } });
-  const holidays = await holidaysFor(user.countryCode, nextPayday.getUTCFullYear());
-  res.json({ ...forecastPayday(nextPayday, holidays, behaviour), paydayConfirmed: user.paydayConfirmed, countryCode: user.countryCode, currentBalance: number(user.currentBalance), expectedIncome: number(user.expectedIncome), incomeFrequency: user.incomeFrequency, safetyBuffer: number(user.safetyBuffer) });
+  res.json({ ...forecast, nextPayday: user.nextPayday, saved: true, paydayConfirmed: user.paydayConfirmed, countryCode: user.countryCode, currentBalance: number(user.currentBalance), expectedIncome: number(user.expectedIncome), incomeFrequency: user.incomeFrequency, safetyBuffer: number(user.safetyBuffer) });
 }
 
 export async function getTransaction(req, res) {
-  const transaction = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: req.user.id, deletedAt: null } });
+  const transaction = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: req.user.id, deletedAt: null, source: { not: 'demo_balance' } } });
   if (!transaction) throw new AppError(404, 'TRANSACTION_NOT_FOUND', 'Transaction not found');
   res.json({ ...transaction, amount: signedAmount(transaction), type: transaction.type.toLowerCase() });
 }
 
 export async function updateTransaction(req, res) {
-  const existing = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: req.user.id, deletedAt: null } });
+  const existing = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: req.user.id, deletedAt: null, source: { not: 'demo_balance' } } });
   if (!existing) throw new AppError(404, 'TRANSACTION_NOT_FOUND', 'Transaction not found');
   const type = req.body.type ? req.body.type.toUpperCase() : existing.type;
   const merchant = req.body.merchant === undefined ? existing.merchant : String(req.body.merchant).trim();
@@ -215,24 +227,21 @@ export async function updateTransaction(req, res) {
     ...(req.body.category !== undefined || req.body.merchant !== undefined || req.body.description !== undefined || req.body.type !== undefined
       ? { category: cleanCategory(req.body.category || existing.category, clearText, type.toLowerCase()) } : {}),
   };
-  const transaction = await prisma.transaction.update({ where: { id: existing.id }, data });
+  const transaction = await prisma.transaction.update({ where: { id: existing.id, userId: req.user.id, deletedAt: null }, data });
   res.json({ ...transaction, amount: signedAmount(transaction), type: transaction.type.toLowerCase() });
 }
 
 export async function markTransactionRecurring(req, res) {
-  const transaction = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: req.user.id, type: 'EXPENSE', deletedAt: null } });
+  const transaction = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: req.user.id, type: 'EXPENSE', deletedAt: null, source: { not: 'demo_balance' } } });
   if (!transaction) throw new AppError(404, 'TRANSACTION_NOT_FOUND', 'Expense transaction not found');
   const cadence = String(req.body?.cadence || 'MONTHLY').toUpperCase();
   if (!['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'].includes(cadence)) throw new AppError(400, 'INVALID_CADENCE', 'Recurring cadence is invalid');
-  const nextExpectedAt = new Date(transaction.occurredAt);
-  if (cadence === 'WEEKLY') nextExpectedAt.setUTCDate(nextExpectedAt.getUTCDate() + 7);
-  if (cadence === 'FORTNIGHTLY') nextExpectedAt.setUTCDate(nextExpectedAt.getUTCDate() + 14);
-  if (cadence === 'MONTHLY') nextExpectedAt.setUTCMonth(nextExpectedAt.getUTCMonth() + 1);
+  const nextExpectedAt = nextOccurrence(transaction.occurredAt, cadence);
   const key = merchantKey(transaction.merchant || transaction.description);
   const pattern = await prisma.recurringTransactionPattern.upsert({
     where: { userId_merchantKey_cadence: { userId: req.user.id, merchantKey: key, cadence } },
-    create: { userId: req.user.id, merchantKey: key, description: transaction.merchant, amount: transaction.amount, currency: transaction.currency, cadence, nextExpectedAt, confidence: 1, protectionStatus: 'PENDING' },
-    update: { description: transaction.merchant, amount: transaction.amount, nextExpectedAt, protectionStatus: 'PENDING' },
+    create: { userId: req.user.id, merchantKey: key, description: transaction.merchant, amount: transaction.amount, currency: transaction.currency, cadence, nextExpectedAt, scheduleAnchor: transaction.occurredAt, confidence: 1, protectionStatus: 'PENDING' },
+    update: {},
   });
   res.status(201).json({ ...pattern, amount: Number(pattern.amount), confidence: Number(pattern.confidence) });
 }
@@ -250,6 +259,9 @@ export async function importTransactions(req, res) {
 }
 
 export async function previewCsvImport(req, res) {
+  if (!req.is(['text/csv', 'text/plain'])) throw new AppError(415, 'CSV_INVALID_TYPE', 'Upload a CSV text file');
+  const fileName = String(req.headers['x-file-name'] || 'transactions.csv');
+  if (!/\.csv$/i.test(fileName) || fileName.length > 255) throw new AppError(400, 'CSV_INVALID_FILE', 'Choose a .csv file with a valid filename');
   const mappingHeader = req.headers['x-column-mapping'];
   let mapping = {};
   if (mappingHeader) {
@@ -258,7 +270,7 @@ export async function previewCsvImport(req, res) {
   }
   const preview = await createCsvPreview(req.user.id, {
     csvText: req.body,
-    fileName: String(req.headers['x-file-name'] || 'transactions.csv'),
+    fileName,
     mapping,
   });
   res.status(201).json(preview);
@@ -280,22 +292,12 @@ export async function getTransactionInsights(req, res) {
   res.json(await loadTransactionInsights(req.user.id));
 }
 
-export async function checkAffordability(req, res) {
-  const amount = Number(req.body.amount);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    throw new AppError(400, 'INVALID_PURCHASE_AMOUNT', 'Purchase amount must be greater than zero');
-  }
-  const state = await getFinancialState(req.user.id);
-  if (!state) throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
-  res.json(assessPurchase(state, amount));
-}
-
 export async function uploadDocument(req, res) {
-  const mimeType = req.headers['content-type'];
-  const size = Number(req.headers['content-length'] || req.body?.length || 0);
+  const mimeType = (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const size = Buffer.isBuffer(req.body) ? req.body.length : 0;
   const fileName = req.headers['x-file-name'] || 'uploaded-document';
   const kind = req.headers['x-document-kind'] || req.query.kind;
-  const contentText = mimeType === 'text/plain' ? req.body.toString('utf8') : String(fileName);
+  const contentText = mimeType === 'text/plain' && size ? req.body.toString('utf8') : '';
   const document = uploadAndExtract({
     userId: req.user.id,
     fileName,
@@ -308,7 +310,7 @@ export async function uploadDocument(req, res) {
 }
 
 export async function quickAddPreview(req, res) {
-  res.status(201).json(parseQuickAddText(req.user.id, req.body.text));
+  res.status(201).json(await previewSentence(req.user.id, req.body.text, req.body.useAi));
 }
 
 export async function listDocumentPreviews(req, res) {
@@ -321,24 +323,47 @@ export async function deleteDocumentPreview(req, res) {
 }
 
 export async function confirmExtractedDocument(req, res) {
-  const document = getPendingDocument(req.user.id, req.params.id);
-  const edited = req.body.editedData || document.extractedData;
-  const data = buildTransactionsFromExtracted(req.user.id, document.kind, edited);
+  const result = await confirmPendingDocument(req.user.id, req.params.id, document =>
+    saveDocumentEntries(req.user.id, document, req.body?.editedData ?? document.extractedData));
+  res.status(201).json(result);
+}
+
+async function saveDocumentEntries(userId, document, edited) {
+  if (typeof edited !== 'object' || Array.isArray(edited)) throw new AppError(400, 'INVALID_PREVIEW', 'Review the entry fields before saving.');
+  if (['bill', 'invoice'].includes(document.kind) && !['paid', 'due'].includes(edited.paymentStatus)) {
+    throw new AppError(400, 'INVALID_BILL_STATUS', 'Choose whether the bill is paid or unpaid.');
+  }
+  if (['bill', 'invoice'].includes(document.kind) && edited.paymentStatus === 'due') {
+    const name = String(edited.provider || '').trim();
+    const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(edited.dueDate) ? new Date(edited.dueDate) : null;
+    if (!dueDate || Number.isNaN(dueDate.getTime()) || dueDate.toISOString().slice(0, 10) !== edited.dueDate || dueDate < sydneyDay()) throw new AppError(400, 'INVALID_BILL_DATE', 'For an unpaid bill, choose today or the upcoming date when you expect to pay it.');
+    if (name.length < 2 || name.length > 120) throw new AppError(400, 'INVALID_BILL_NAME', 'Enter a provider name between 2 and 120 characters.');
+    const row = transactionData(userId, { merchant: name, amount: edited.amountDue, type: 'expense' });
+    await prisma.protectedCost.upsert({
+      where: { id: document.id }, update: {},
+      create: { id: document.id, userId, name, amount: row.amount, category: 'OTHER_ESSENTIAL', classification: 'FIXED', frequency: 'ONE_TIME', nextDueDate: dueDate },
+    });
+    return { saved: 1, protectedBill: true };
+  }
+  const data = buildTransactionsFromExtracted(userId, document.kind, edited).map((row, index) => ({
+    ...row, externalId: document.id + '-' + index, source: document.kind === 'quick_add' ? 'quick_add' : 'ai_document',
+  }));
   if (!data.length) throw new AppError(400, 'NO_EXTRACTED_DATA', 'No confirmed financial data was provided');
-  const created = data.length === 1
-    ? { count: 1, items: [await prisma.transaction.create({ data: data[0] })] }
-    : { count: (await prisma.transaction.createMany({ data })).count, items: [] };
-  deletePendingDocument(req.user.id, document.id);
-  res.status(201).json({ saved: created.count, document: publicDocument({ ...document, status: 'CONFIRMED', extractedData: edited }), transactions: created.items });
+  const created = await prisma.transaction.createMany({ data, skipDuplicates: true });
+  if (created.count === 0) throw new AppError(409, 'ALREADY_CONFIRMED', 'These entries have already been saved.');
+  return { saved: created.count, document: publicDocument({ ...document, status: 'CONFIRMED', extractedData: edited }), transactions: [] };
 }
 
 function buildTransactionsFromExtracted(userId, kind, data) {
   if (kind === 'quick_add') {
+    if (!Array.isArray(data.items) || data.items.length > 40 || data.items.some(item => !item || !['income', 'expense'].includes(item.type))) {
+      throw new AppError(400, 'INVALID_ITEMS', 'Review the type of each entry before saving (maximum 40).');
+    }
     return (data.items || []).map((item) => transactionData(userId, {
-      merchant: item.merchant || item.description || 'Quick add expense',
+      merchant: item.description || item.merchant,
       amount: item.amount,
       category: item.category,
-      type: 'expense',
+      type: item.type,
       occurredAt: item.occurredAt,
       description: item.description,
     }));
@@ -360,7 +385,7 @@ function buildTransactionsFromExtracted(userId, kind, data) {
       category: data.category,
       type: 'expense',
       occurredAt: data.dueDate,
-      description: data.description || 'Confirmed AI detected bill',
+      description: data.description || 'Confirmed bill payment',
     })];
   }
   return [transactionData(userId, {
@@ -369,13 +394,17 @@ function buildTransactionsFromExtracted(userId, kind, data) {
     category: data.category,
     type: 'expense',
     occurredAt: data.occurredAt,
-    description: data.description || 'Confirmed AI detected expense',
+    description: data.description || 'Confirmed receipt',
   })];
 }
 
 function transactionData(userId, input) {
   const amount = Number(input.amount);
-  if (!Number.isFinite(amount) || amount <= 0) throw new AppError(400, 'INVALID_EXTRACTED_AMOUNT', 'Confirmed amount must be greater than zero');
+  if (!/^\d+(\.\d{1,2})?$/.test(String(input.amount)) || amount <= 0 || amount > 100000000) throw new AppError(400, 'INVALID_EXTRACTED_AMOUNT', 'Enter a positive amount with at most two decimal places.');
+  const occurredAt = input.occurredAt === undefined ? sydneyDay() : new Date(input.occurredAt);
+  if (Number.isNaN(occurredAt.getTime()) || (input.occurredAt !== undefined && occurredAt.toISOString().slice(0, 10) !== input.occurredAt)) {
+    throw new AppError(400, 'INVALID_EXTRACTED_DATE', 'Choose a valid transaction date.');
+  }
   const clearText = input.description || input.merchant;
   if (isUnclearDescription(clearText)) {
     throw new AppError(400, 'UNCLEAR_TRANSACTION_DESCRIPTION', 'Please enter a clearer description, like Lunch, Rent, or Salary.');
@@ -386,7 +415,7 @@ function transactionData(userId, input) {
     category: cleanCategory(input.category, clearText, input.type).slice(0, 80),
     amount: Math.abs(amount),
     type: String(input.type).toLowerCase() === 'income' ? 'INCOME' : 'EXPENSE',
-    occurredAt: input.occurredAt ? new Date(input.occurredAt) : new Date(),
+    occurredAt,
     description: input.description ? String(input.description).slice(0, 500) : null,
     source: 'ai_document',
   };
@@ -397,11 +426,11 @@ async function loadTransactionInsights(userId) {
   const previousStart = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 1));
   const [transactions, previousTransactions, debts, goals] = await Promise.all([
     prisma.transaction.findMany({
-      where: { userId, occurredAt: { gte: start, lt: end } },
+      where: { userId, deletedAt: null, occurredAt: { gte: start, lt: end } },
       orderBy: { occurredAt: 'desc' },
     }),
     prisma.transaction.findMany({
-      where: { userId, occurredAt: { gte: previousStart, lt: start } },
+      where: { userId, deletedAt: null, occurredAt: { gte: previousStart, lt: start } },
     }),
     prisma.debt.findMany({ where: { userId } }),
     prisma.savingsGoal.findMany({ where: { userId } }),
@@ -411,19 +440,26 @@ async function loadTransactionInsights(userId) {
 }
 
 export async function deleteTransaction(req, res) {
-  const deleted = await prisma.transaction.deleteMany({ where: { id: req.params.id, userId: req.user.id } });
-  if (!deleted.count) throw new AppError(404, 'TRANSACTION_NOT_FOUND', 'Transaction not found');
+  const where = { id: req.params.id, userId: req.user.id, deletedAt: null };
+  // A purchase receipt must survive deletion so a retried balance deduction cannot run twice.
+  const removed = await prisma.$transaction(async tx => {
+    const receipt = await tx.transaction.updateMany({ where: { ...where, source: 'purchase_check' }, data: { deletedAt: new Date() } });
+    if (receipt.count) return receipt.count;
+    const deleted = await tx.transaction.deleteMany({ where: { ...where, source: { notIn: ['purchase_check', 'demo_balance'] } } });
+    return deleted.count;
+  });
+  if (!removed) throw new AppError(404, 'TRANSACTION_NOT_FOUND', 'Transaction not found');
   res.status(204).end();
 }
 
 export async function updateTransactionCategory(req, res) {
   const category = String(req.body?.category || '').toUpperCase();
   if (!TRANSACTION_CATEGORIES.includes(category)) throw new AppError(400, 'INVALID_CATEGORY', 'Select a valid BudgetBrain category');
-  const transaction = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: req.user.id } });
+  const transaction = await prisma.transaction.findFirst({ where: { id: req.params.id, userId: req.user.id, deletedAt: null, source: { not: 'demo_balance' } } });
   if (!transaction) throw new AppError(404, 'TRANSACTION_NOT_FOUND', 'Transaction not found');
   const key = merchantKey(transaction.merchant || transaction.description);
   const updated = await prisma.$transaction([
-    prisma.transaction.update({ where: { id: transaction.id }, data: { category: categoryLabel(category) } }),
+    prisma.transaction.update({ where: { id: transaction.id, userId: req.user.id, deletedAt: null }, data: { category: categoryLabel(category) } }),
     prisma.userCategoryRule.upsert({
       where: { userId_merchantKey: { userId: req.user.id, merchantKey: key } },
       create: { userId: req.user.id, merchantKey: key, category }, update: { category },
@@ -434,14 +470,14 @@ export async function updateTransactionCategory(req, res) {
 
 export async function listRecurringPatterns(req, res) {
   const transactions = await prisma.transaction.findMany({
-    where: { userId: req.user.id, type: 'EXPENSE', deletedAt: null }, orderBy: { occurredAt: 'asc' }, take: 1000,
+    where: { userId: req.user.id, type: 'EXPENSE', deletedAt: null, source: { not: 'demo_balance' } }, orderBy: { occurredAt: 'desc' }, take: 1000,
   });
   const detected = detectRecurringTransactions(transactions);
   for (const pattern of detected) {
     await prisma.recurringTransactionPattern.upsert({
       where: { userId_merchantKey_cadence: { userId: req.user.id, merchantKey: pattern.merchantKey, cadence: pattern.cadence } },
       create: { userId: req.user.id, ...pattern, occurrences: undefined },
-      update: { description: pattern.description, amount: pattern.amount, currency: pattern.currency, nextExpectedAt: pattern.nextExpectedAt, confidence: pattern.confidence },
+      update: {},
     });
   }
   const patterns = await prisma.recurringTransactionPattern.findMany({ where: { userId: req.user.id }, orderBy: { nextExpectedAt: 'asc' } });

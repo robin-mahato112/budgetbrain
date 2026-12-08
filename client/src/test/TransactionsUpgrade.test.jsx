@@ -48,7 +48,8 @@ const finance = {
     { id: '1', date: '1 Jun', merchant: 'Woolworths', category: 'Groceries', type: 'expense', amount: -82.4 },
     { id: '2', date: '2 Jun', merchant: 'Salary', category: 'Income', type: 'income', amount: 1400 },
   ],
-  importTransactions: vi.fn(),
+  previewCsvImport: vi.fn(),
+  confirmCsvImport: vi.fn(),
   addTransaction: vi.fn(),
   refreshTransactions: vi.fn(),
   connectDemoBank: vi.fn(),
@@ -109,7 +110,9 @@ describe('portfolio upgrade UI', () => {
       lastSyncedAt: '2026-06-27T10:40:00Z',
       disclaimer: 'This uses sample bank data. No real bank account is connected.',
     };
-    finance.importTransactions.mockReset().mockResolvedValue({ ok: true, imported: 3 });
+    finance.previewCsvImport.mockReset().mockResolvedValue({ ok: true, id: 'preview-one', headers: ['date', 'description', 'amount'],
+      suggestedMapping: { date: 'date', description: 'description', amount: 'amount' }, counts: { total: 1, valid: 1, duplicates: 0, invalid: 0 } });
+    finance.confirmCsvImport.mockReset().mockResolvedValue({ ok: true, imported: 1, duplicates: 0, invalid: 0 });
     finance.addTransaction.mockReset().mockResolvedValue({ ok: true });
     finance.refreshTransactions.mockReset().mockResolvedValue(finance.transactions);
     finance.connectDemoBank.mockReset().mockResolvedValue({
@@ -186,7 +189,30 @@ describe('portfolio upgrade UI', () => {
     render(<MoneyModePanel />);
     expect(screen.getByText('Freedom Mode')).toBeInTheDocument();
     expect(screen.getByText('Safe to Spend')).toBeInTheDocument();
-    expect(screen.getByText(/spend up to \$270/i)).toBeInTheDocument();
+    expect(screen.getByText(/An estimated \$270.00 remains after your entered costs/i)).toBeInTheDocument();
+  });
+
+  it('clears purchase guidance when the amount changes', async () => {
+    render(<MoneyModePanel />);
+    fireEvent.change(screen.getByLabelText('Purchase amount'), { target: { value: '65' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check purchase' }));
+    await screen.findByText(/leave only 15 safe-to-spend/i);
+    fireEvent.change(screen.getByLabelText('Purchase amount'), { target: { value: '80' } });
+    expect(screen.queryByText(/leave only 15 safe-to-spend/i)).not.toBeInTheDocument();
+  });
+
+  it('locks purchase inputs while checking and makes failures retryable', async () => {
+    let rejectRequest;
+    budgetService.checkAffordability.mockImplementationOnce(() => new Promise((resolve, reject) => { rejectRequest = reject; }));
+    render(<MoneyModePanel />);
+    fireEvent.change(screen.getByLabelText('Purchase amount'), { target: { value: '65' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Check purchase' }));
+    expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled();
+    expect(screen.getByLabelText('Purchase amount')).toBeDisabled();
+    expect(screen.getByLabelText('Category')).toBeDisabled();
+    rejectRequest(new Error('offline'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not check this purchase right now.');
+    expect(screen.getByRole('button', { name: 'Check purchase' })).toBeEnabled();
   });
 
   it('renders Recovery Mode with recovery gap and survival priorities', () => {
@@ -227,12 +253,14 @@ describe('portfolio upgrade UI', () => {
 
     render(<MoneyModePanel />);
     expect(screen.getByText('Setup Needed')).toBeInTheDocument();
-    expect(screen.getByText('Protected money not set')).toBeInTheDocument();
-    expect(screen.getByText(/Add income, rent, bills/i)).toBeInTheDocument();
+    expect(screen.getByText('A fresh start for your money.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Complete payday setup/i })).toHaveAttribute('href', '/payday-setup');
+    expect(screen.getByRole('button', { name: 'Check purchase' })).toBeDisabled();
+    expect(screen.queryByText('$2,588.00')).not.toBeInTheDocument();
   });
 
   it('renders transaction import controls and transaction table', () => {
-    render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Transactions /></MemoryRouter>);
+    render(<MemoryRouter><Transactions /></MemoryRouter>);
     expect(screen.getByText('Upload transactions')).toBeInTheDocument();
     expect(screen.getByText('Woolworths')).toBeInTheDocument();
     expect(screen.getByText('Salary')).toBeInTheDocument();
@@ -247,7 +275,7 @@ describe('portfolio upgrade UI', () => {
 
   it('does not show bad everything categories in recent transactions', () => {
     finance.transactions = [{ id: 'bad-1', date: 'Today', merchant: 'k', category: 'everything', type: 'expense', amount: -12 }];
-    render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><RecentTransactions /></MemoryRouter>);
+    render(<MemoryRouter><RecentTransactions /></MemoryRouter>);
     expect(screen.queryByText('everything')).not.toBeInTheDocument();
     expect(screen.getAllByText('Needs review').length).toBeGreaterThan(0);
   });
@@ -256,7 +284,7 @@ describe('portfolio upgrade UI', () => {
     render(<PaydaySetup />);
     expect(screen.getByText('Upload payslip')).toBeInTheDocument();
     expect(screen.getByText('Payday basics')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Expected pay amount'), { target: { value: '1400' } });
+    fireEvent.change(screen.getByLabelText('Conservative expected pay'), { target: { value: '1400' } });
     fireEvent.change(screen.getByLabelText('Current balance'), { target: { value: '900' } });
     fireEvent.change(screen.getByLabelText('Next payday'), { target: { value: '2026-10-09' } });
     fireEvent.click(screen.getByRole('button', { name: /save payday setup/i }));
@@ -288,9 +316,9 @@ describe('portfolio upgrade UI', () => {
     finance.insights.confidence = { level: 'Not Ready' };
     render(<DemoBankPanel />);
 
-    expect(await screen.findByRole('button', { name: /connect demo bank/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /load sample data/i })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Choose demo scenario'), { target: { value: 'watch' } });
-    fireEvent.click(screen.getByRole('button', { name: /connect demo bank/i }));
+    fireEvent.click(screen.getByRole('button', { name: /load sample data/i }));
 
     await waitFor(() => expect(finance.connectDemoBank).toHaveBeenCalledWith('watch'));
     expect(await screen.findByText(/Demo bank connected successfully/i)).toBeInTheDocument();
@@ -309,24 +337,37 @@ describe('portfolio upgrade UI', () => {
   });
 
   it('renders professional settings sections and sensitive password prompts', async () => {
-    await act(async () => { render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Settings /></MemoryRouter>); });
+    await act(async () => { render(<MemoryRouter><Settings /></MemoryRouter>); });
     expect(screen.getByRole('tab', { name: 'Account' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Security' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Demo Bank' })).toBeInTheDocument();
     expect(screen.getByLabelText('Current password for sensitive changes')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'AI Settings' }));
-    expect(screen.getByText(/AI explanations are educational only/i)).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'AI Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Notifications' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Data & Privacy' })).toBeInTheDocument();
   });
 
   it('imports a CSV file and shows success feedback', async () => {
-    render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Transactions /></MemoryRouter>);
+    render(<MemoryRouter><Transactions /></MemoryRouter>);
     const file = new File(['date,description,amount,type\n2026-06-01,Woolworths,-82.40,expense'], 'transactions.csv', { type: 'text/csv' });
     fireEvent.change(screen.getByLabelText(/choose a csv file/i), { target: { files: [file] } });
     await screen.findByText('transactions.csv');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import CSV' })).not.toBeDisabled());
-    fireEvent.submit(screen.getByRole('button', { name: 'Import CSV' }).closest('form'));
-
-    await waitFor(() => expect(finance.importTransactions).toHaveBeenCalledWith(expect.stringContaining('Woolworths')));
-    expect(await screen.findByText('3 transactions imported and categorized.')).toBeInTheDocument();
+    const confirm = screen.getByRole('button', { name: 'Confirm import' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(finance.previewCsvImport).toHaveBeenCalledWith(expect.stringContaining('Woolworths'), file.name, {});
+    expect(finance.confirmCsvImport).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Merchant', { exact: true }), { target: { value: 'description' } });
+    expect(confirm).toBeDisabled();
+    finance.previewCsvImport.mockResolvedValueOnce({ ok: false, message: 'Temporary preview error' });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh preview' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Temporary preview error');
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh preview' }));
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    expect(await screen.findByText('1 transaction imported.')).toBeInTheDocument();
+    expect(finance.confirmCsvImport).toHaveBeenCalledWith('preview-one');
+    fireEvent.change(screen.getByLabelText(/choose a csv file/i), { target: { files: [file] } });
+    await waitFor(() => expect(confirm).toBeEnabled());
   });
 });

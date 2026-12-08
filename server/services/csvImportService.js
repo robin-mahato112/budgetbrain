@@ -25,6 +25,12 @@ export function inspectCsv(csvText, requestedMapping = {}) {
   const rows = parseCsvRows(csvText);
   if (rows.length < 2) throw new AppError(400, 'CSV_EMPTY', 'CSV must include headers and at least one transaction');
   const headers = rows[0].map((header) => String(header).trim());
+  if (headers.some(header => !header) || new Set(headers).size !== headers.length) throw new AppError(400, 'CSV_INVALID_HEADERS', 'Each column needs a unique, non-empty heading.');
+  if (!requestedMapping || typeof requestedMapping !== 'object' || Array.isArray(requestedMapping) ||
+      Object.entries(requestedMapping).some(([key, value]) => !Object.hasOwn(headerAliases, key) || (value !== '' && !headers.includes(value)))) {
+    throw new AppError(400, 'CSV_INVALID_MAPPING', 'Choose columns from this CSV.');
+  }
+  if (rows.length - 1 > MAX_ROWS) throw new AppError(400, 'CSV_TOO_LARGE', `Import up to ${MAX_ROWS} rows at a time`);
   const mapping = { ...detectMapping(headers), ...requestedMapping };
   if (!mapping.date || !mapping.description || (!mapping.amount && !(mapping.debit || mapping.credit))) {
     return { headers, mapping, needsMapping: true, rows: rows.slice(1), normalized: [], invalid: [] };
@@ -36,6 +42,7 @@ export function inspectCsv(csvText, requestedMapping = {}) {
   const invalid = [];
   objects.forEach((row, index) => {
     try {
+      if (dataRows[index].length !== headers.length) throw new AppError(400, 'CSV_INVALID_ROW', 'Column count differs from the header. Quote amounts containing commas.');
       normalized.push({ rowNumber: index + 2, raw: row, transaction: provider.normalize(row, mapping) });
     } catch (error) {
       invalid.push({ rowNumber: index + 2, raw: row, error: error.message });
@@ -59,41 +66,35 @@ export async function createCsvPreview(userId, { csvText, fileName = 'transactio
     if (duplicateSet.has(item.transaction.fingerprint) || seen.has(item.transaction.fingerprint)) duplicateRows.push(item);
     else { seen.add(item.transaction.fingerprint); validRows.push(item); }
   }
-  const fileFingerprint = crypto.createHash('sha256').update(csvText).digest('hex');
-  const transactionImport = await prisma.transactionImport.upsert({
-    where: { userId_fingerprint: { userId, fingerprint: fileFingerprint } },
-    update: {
-      fileName: fileName.slice(0, 255), status: 'PREVIEW', totalRows: inspected.rows.length,
-      validRows: validRows.length, duplicateRows: duplicateRows.length, invalidRows: inspected.invalid.length, mapping: inspected.mapping,
-      rows: { deleteMany: {}, create: buildRows(validRows, duplicateRows, inspected.invalid) },
-    },
-    create: {
+  // Each mapping gets its own immutable preview. Other tabs can still confirm the exact rows they saw.
+  const fileFingerprint = crypto.createHash('sha256').update(csvText).update(crypto.randomUUID()).digest('hex');
+  const transactionImport = await prisma.transactionImport.create({
+    data: {
       userId, fileName: fileName.slice(0, 255), fingerprint: fileFingerprint, totalRows: inspected.rows.length,
       validRows: validRows.length, duplicateRows: duplicateRows.length, invalidRows: inspected.invalid.length, mapping: inspected.mapping,
       rows: { create: buildRows(validRows, duplicateRows, inspected.invalid) },
     },
-    include: { rows: { orderBy: { rowNumber: 'asc' } } },
   });
   return previewResponse(inspected, { id: transactionImport.id, fileName, validRows, duplicates: duplicateRows });
 }
 
 export async function confirmCsvImport(userId, importId) {
-  const transactionImport = await prisma.transactionImport.findFirst({
-    where: { id: importId, userId, status: 'PREVIEW' }, include: { rows: { orderBy: { rowNumber: 'asc' } } },
+  return prisma.$transaction(async tx => {
+    const claimed = await tx.transactionImport.updateMany({ where: { id: importId, userId, status: 'PREVIEW' }, data: { status: 'COMPLETED', completedAt: new Date() } });
+    if (!claimed.count) throw new AppError(409, 'CSV_PREVIEW_UNAVAILABLE', 'This preview has already been used or is unavailable.');
+    const transactionImport = await tx.transactionImport.findUniqueOrThrow({ where: { id: importId },
+      include: { rows: { where: { status: 'VALID' }, orderBy: { rowNumber: 'asc' } } },
+    });
+    const transactions = transactionImport.rows.map(row => {
+      const normalized = provider.normalize(row.rawData, transactionImport.mapping);
+      return toPrismaTransaction(userId, normalized, { importId, externalId: normalized.fingerprint });
+    });
+    const created = transactions.length ? await tx.transaction.createMany({ data: transactions, skipDuplicates: true }) : { count: 0 };
+    const duplicates = transactionImport.duplicateRows + transactions.length - created.count;
+    await tx.transactionImport.update({ where: { id: importId }, data: { validRows: created.count, duplicateRows: duplicates,
+      status: transactionImport.invalidRows ? 'PARTIAL' : 'COMPLETED' } });
+    return { importId, imported: created.count, duplicates, invalid: transactionImport.invalidRows };
   });
-  if (!transactionImport) throw new AppError(404, 'CSV_IMPORT_NOT_FOUND', 'CSV import preview not found');
-  const validRows = transactionImport.rows.filter((row) => row.status === 'VALID');
-  const transactions = validRows.map((row) => {
-    const normalized = provider.normalize(row.rawData, transactionImport.mapping);
-    return toPrismaTransaction(userId, normalized, { importId: transactionImport.id });
-  });
-  let created = { count: 0 };
-  if (transactions.length) created = await prisma.transaction.createMany({ data: transactions, skipDuplicates: true });
-  await prisma.transactionImport.update({
-    where: { id: transactionImport.id },
-    data: { status: created.count === transactions.length ? 'COMPLETED' : 'PARTIAL', completedAt: new Date() },
-  });
-  return { importId, imported: created.count, duplicates: transactionImport.duplicateRows, invalid: transactionImport.invalidRows };
 }
 
 export async function listCsvImports(userId) {
@@ -101,11 +102,14 @@ export async function listCsvImports(userId) {
 }
 
 export async function deleteCsvImport(userId, importId, deleteTransactions = false) {
-  const found = await prisma.transactionImport.findFirst({ where: { id: importId, userId } });
-  if (!found) throw new AppError(404, 'CSV_IMPORT_NOT_FOUND', 'CSV import not found');
-  const removed = deleteTransactions ? await prisma.transaction.deleteMany({ where: { userId, importId } }) : { count: 0 };
-  await prisma.transactionImport.update({ where: { id: importId }, data: { status: 'DELETED' } });
-  return { deleted: true, removedTransactions: removed.count };
+  return prisma.$transaction(async tx => {
+    const claimed = await tx.transactionImport.updateMany({
+      where: { id: importId, userId, status: { not: 'DELETED' } }, data: { status: 'DELETED' },
+    });
+    if (!claimed.count) throw new AppError(404, 'CSV_IMPORT_NOT_FOUND', 'CSV import not found');
+    const removed = deleteTransactions ? await tx.transaction.deleteMany({ where: { userId, importId } }) : { count: 0 };
+    return { deleted: true, removedTransactions: removed.count };
+  });
 }
 
 function detectMapping(headers) {
@@ -158,6 +162,7 @@ function parseCsvRows(text) {
     else if (char === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
     else if (char !== '\r') field += char;
   }
+  if (quoted) throw new AppError(400, 'INVALID_CSV', 'A quoted CSV field is missing its closing quote.');
   row.push(field); rows.push(row);
   return rows.filter((item) => item.some((value) => String(value).trim()));
 }

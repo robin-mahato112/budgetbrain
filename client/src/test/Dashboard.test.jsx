@@ -51,16 +51,16 @@ vi.mock('../services/chatService', () => ({ chatService: { explainSafeToSpend: v
 vi.mock('../services/budgetService', () => ({ budgetService: { getDemoScenarios: vi.fn().mockResolvedValue([{ id: 'freedom', label: 'Freedom Demo' }]) } }));
 
 describe('Dashboard', () => {
-  beforeEach(() => render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Dashboard /></MemoryRouter>));
+  beforeEach(() => render(<MemoryRouter><Dashboard /></MemoryRouter>));
 
   it('renders the focused money assistant dashboard', () => {
-    expect(screen.getAllByRole('heading', { name: /payday guardrail/i }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { level: 1, name: 'Big picture. Clear next move.' })).toBeInTheDocument();
     expect(screen.getAllByText('Freedom Mode').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Safe to Spend').length).toBeGreaterThan(0);
-    expect(screen.getByText(/\$720 Safe/i)).toBeInTheDocument();
-    expect(screen.getByText('Demo Bank Connected')).toBeInTheDocument();
-    expect(screen.getAllByText(/Confidence: High/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Money Pressure').length).toBeGreaterThan(0);
+    expect(screen.getByText('$720.00')).toBeInTheDocument();
+    expect(screen.getByText('Low pressure')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Can I afford this?' })).toBeInTheDocument();
+    expect(screen.queryByText(/\$720 Safe/i)).not.toBeInTheDocument();
     expect(screen.getByText('Update your daily plan')).toBeInTheDocument();
     expect(screen.getByText('Recent transactions')).toBeInTheDocument();
   });

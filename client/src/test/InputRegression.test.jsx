@@ -22,7 +22,7 @@ vi.mock('../hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('../hooks/useFinance', () => ({ useFinance: () => finance }));
 vi.mock('../services/budgetService', () => ({ budgetService: { uploadDocument: vi.fn() } }));
 
-const router = (ui) => <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{ui}</MemoryRouter>;
+const router = (ui) => <MemoryRouter>{ui}</MemoryRouter>;
 
 describe('input typing regressions', () => {
   beforeEach(() => {

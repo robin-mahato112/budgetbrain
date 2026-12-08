@@ -11,8 +11,15 @@ const readyState = {
   assumptions: ['Expected income is not available today.'],
   upcomingObligations: [{ id: 'rent', name: 'Rent', dueDate: '2026-10-05', amount: 300 }], recurringNeedsReview: [{ id: 'phone' }],
 };
-function show() { render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><PaydayPlan /></MemoryRouter>); }
+function show() { render(<MemoryRouter><PaydayPlan /></MemoryRouter>); }
 describe('payday plan', () => {
+  it('makes exclusions inspectable without letting the client compute totals', () => {
+    finance.financialState = { ...structuredClone(readyState), excludedObligations: [{ id: 'phone', name: 'Phone', amount: 28.91, reason: 'Paused by you', source: 'PROTECTED_COST' }] };
+    show();
+    fireEvent.click(screen.getByText('Inspect every counted and excluded expense'));
+    expect(screen.getByText(/Phone.*Paused by you/)).toBeInTheDocument();
+    expect(screen.getByText(/Dates use Australia\/Sydney/)).toBeInTheDocument();
+  });
   beforeEach(() => { finance.financialState = structuredClone(readyState); finance.loading = false; finance.error = ''; });
   it('shows the server breakdown, base currency, upcoming bills and review link', () => {
     show();

@@ -2,11 +2,12 @@ import { AppError } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
 import { convertCurrency } from '../services/currencyService.js';
 import { getFinancialState } from '../services/financialStateService.js';
+import { aiNarrationAvailable } from '../services/groqService.js';
 
 export async function getCurrentFinancialState(req, res) {
   const state = await getFinancialState(req.user.id);
   if (!state) throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
-  res.json(state);
+  res.json({ ...state, aiNarrationAvailable: aiNarrationAvailable() });
 }
 
 export async function listProtectedCosts(req, res) {

@@ -1,6 +1,5 @@
 import express from 'express';
 import {
-  checkAffordability,
   confirmExtractedDocument,
   createTransaction,
   deleteDocumentPreview,
@@ -30,16 +29,24 @@ import protect from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { idParamsSchema, paydayConfigurationSchema, protectedCostCreateSchema, protectedCostUpdateSchema, transactionCreateSchema, transactionUpdateSchema } from '../validation/schemas.js';
 import { createProtectedCost, deleteProtectedCost, getCurrentFinancialState, getProtectedCost, listProtectedCosts, updateProtectedCost } from '../controllers/financialStateController.js';
+import { completeOnboarding, confirmNoEssentials, confirmPaydayCheckin, suggestPayday } from '../controllers/paydayCycleController.js';
+import { noEssentialsSchema, onboardingSchema, paydayCheckinSchema, paydaySuggestionSchema } from '../validation/schemas.js';
+import { checkAffordability, logPurchase, purchaseLogSchema, purchasePreviewSchema } from '../controllers/purchaseController.js';
 
 const router = express.Router();
 router.use(protect);
 
 router.get('/summary', asyncHandler(getFinanceSummary));
 router.get('/insights', asyncHandler(getTransactionInsights));
-router.post('/affordability', asyncHandler(checkAffordability));
+router.post('/affordability', validate(purchasePreviewSchema), asyncHandler(checkAffordability));
+router.post('/affordability/log', validate(purchaseLogSchema), asyncHandler(logPurchase));
 router.get('/financial-state', asyncHandler(getCurrentFinancialState));
 router.get('/payday', asyncHandler(getPaydayForecast));
 router.put('/payday', validate(paydayConfigurationSchema), asyncHandler(savePaydayForecast));
+router.post('/payday/suggestion', validate(paydaySuggestionSchema), asyncHandler(suggestPayday));
+router.post('/payday/check-in', validate(paydayCheckinSchema), asyncHandler(confirmPaydayCheckin));
+router.post('/onboarding', validate(onboardingSchema), asyncHandler(completeOnboarding));
+router.put('/no-essentials', validate(noEssentialsSchema), asyncHandler(confirmNoEssentials));
 
 router.get('/protected-costs', asyncHandler(listProtectedCosts));
 router.post('/protected-costs', validate(protectedCostCreateSchema), asyncHandler(createProtectedCost));

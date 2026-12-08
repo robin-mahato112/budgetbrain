@@ -10,6 +10,9 @@ export function notFoundHandler(req, res, next) {
 
 export function errorHandler(error, req, res, next) {
   let normalized = error;
+  if (error.type === 'entity.too.large') {
+    normalized = new AppError(413, 'UPLOAD_TOO_LARGE', 'Upload exceeds the permitted size');
+  }
 
   if (error.type === 'entity.parse.failed') {
     normalized = new AppError(400, 'INVALID_JSON', 'Request body contains invalid JSON');

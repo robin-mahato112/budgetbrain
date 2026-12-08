@@ -16,7 +16,7 @@ export default function Register() {
     setForm((current) => ({ ...current, [field]: type === 'checkbox' ? checked : value }));
   };
 
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to="/onboarding" replace />;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -24,7 +24,7 @@ export default function Register() {
     setError('');
     try {
       await register(form.name, form.email, form.password);
-      navigate('/');
+      navigate('/onboarding');
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to create your account.');
     } finally {
@@ -44,7 +44,8 @@ export default function Register() {
           {error && <p className="form-error" role="alert">{error}</p>}
           <Input label="Full name" value={form.name} onChange={updateField('name')} required />
           <Input label="Email address" type="email" value={form.email} onChange={updateField('email')} required />
-          <Input label="Password" type="password" minLength="6" value={form.password} onChange={updateField('password')} required />
+          <Input label="Password" type="password" minLength="8" maxLength="128" value={form.password} onChange={updateField('password')} required />
+          <small>Use at least 8 characters, including a letter and a number. Demo and manual data only. Not financial advice.</small>
           <label className="checkbox-field">
             <input type="checkbox" checked={form.accepted} onChange={updateField('accepted')} required />
             <span>I agree to the <Link to="/terms">terms</Link> and acknowledge the <Link to="/privacy">privacy notice</Link>.</span>

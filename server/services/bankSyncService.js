@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js';
+import { withLockedPlan } from '../lib/withLockedPlan.js';
 import {
   connectDemoBank,
   disconnectDemoBank,
@@ -28,7 +29,7 @@ export async function syncAccounts(userId, scenario = 'freedom') {
 
 export async function getBalances(userId) {
   const snapshot = await prisma.transaction.findFirst({
-    where: { userId, source: 'demo_balance' },
+    where: { userId, source: 'demo_balance', deletedAt: null },
     orderBy: { createdAt: 'desc' },
   });
   return snapshot ? [{ name: snapshot.merchant, balance: Number(snapshot.amount), lastSyncedAt: snapshot.createdAt }] : [];
@@ -36,16 +37,16 @@ export async function getBalances(userId) {
 
 export async function getTransactions(userId) {
   return prisma.transaction.findMany({
-    where: { userId, source: 'demo_bank' },
+    where: { userId, source: 'demo_bank', deletedAt: null },
     orderBy: { occurredAt: 'desc' },
   });
 }
 
 export async function disconnectBank(userId) {
   await disconnectDemoBank();
-  const deleted = await prisma.transaction.deleteMany({
+  const deleted = await withLockedPlan(userId, tx => tx.transaction.deleteMany({
     where: { userId, source: { in: demoSources } },
-  });
+  }));
   return { disconnected: true, removed: deleted.count };
 }
 
@@ -57,23 +58,22 @@ async function syncScenario(userId, connection) {
   const balance = balances[0]?.balance || 0;
   const syncedAt = new Date();
 
-  await prisma.transaction.deleteMany({
-    where: { userId, source: { in: demoSources } },
-  });
-  await prisma.transaction.createMany({
-    data: [
-      {
-        userId,
-        merchant: 'Demo bank balance',
-        description: `Demo ${connection.label} balance snapshot. Balance: ${balance}. Next payday: ${connection.nextPayday}.`,
-        category: 'Balance Snapshot',
-        amount: balance,
-        type: 'SAVING',
-        occurredAt: syncedAt,
-        source: 'demo_balance',
-      },
-      ...transactions.map((transaction) => toPrismaTransaction(userId, transaction)),
-    ],
+  const rows = [
+    {
+      userId,
+      merchant: 'Demo bank balance',
+      description: `Demo ${connection.label} balance snapshot. Balance: ${balance}. Next payday: ${connection.nextPayday}.`,
+      category: 'Balance Snapshot',
+      amount: balance,
+      type: 'SAVING',
+      occurredAt: syncedAt,
+      source: 'demo_balance',
+    },
+    ...transactions.map((transaction) => toPrismaTransaction(userId, transaction)),
+  ];
+  await withLockedPlan(userId, async tx => {
+    await tx.transaction.deleteMany({ where: { userId, source: { in: demoSources } } });
+    await tx.transaction.createMany({ data: rows });
   });
 
   return {
@@ -85,6 +85,6 @@ async function syncScenario(userId, connection) {
     lastSyncedAt: syncedAt,
     confidenceLevel: 'High',
     disclaimer: connection.disclaimer,
-    message: 'Demo bank connected successfully. Transactions and balance synced.',
+    message: 'Fictional sample history loaded. No bank is connected; manual payday settings were kept.',
   };
 }

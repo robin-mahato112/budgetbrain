@@ -1,7 +1,8 @@
-const amount = (value) => Math.max(0, Number(value || 0));
+import { fromCents, toCents } from '../lib/money.js';
+const amount = (value) => Math.max(0, toCents(value));
 
 export function calculateSafeToSpend(input) {
-  const currentBalance = Number(input.currentBalance || 0);
+  const currentBalance = toCents(input.currentBalance);
   const confirmedIncome = amount(input.confirmedIncomeBeforePayday);
   const protectedEssentials = deduplicateObligations((input.obligations || []).filter((item) => ['FIXED', 'ESSENTIAL', 'ADJUSTABLE_ESSENTIAL'].includes(item.kind)));
   const protectedMoney = protectedEssentials.reduce((sum, item) => sum + amount(item.convertedAmount ?? item.amount), 0) + amount(input.safetyBuffer);
@@ -11,12 +12,16 @@ export function calculateSafeToSpend(input) {
   const safeToSpend = Math.max(0, rawSafeToSpend);
   const recoveryGap = Math.max(0, -rawSafeToSpend);
   return {
-    availableMoney,
-    protectedMoney,
-    safeToSpend,
-    rawSafeToSpend,
-    recoveryGap,
-    dailySafeToSpend: daysUntilPayday > 0 ? safeToSpend / daysUntilPayday : null,
+    availableMoney: fromCents(availableMoney),
+    protectedMoney: fromCents(protectedMoney),
+    safeToSpend: fromCents(safeToSpend),
+    rawSafeToSpend: fromCents(rawSafeToSpend),
+    recoveryGap: fromCents(recoveryGap),
+    availableMoneyCents: availableMoney,
+    protectedMoneyCents: protectedMoney,
+    safeToSpendCents: rawSafeToSpend,
+    dailySafeToSpendCents: daysUntilPayday > 0 ? Math.floor(safeToSpend / daysUntilPayday) : null,
+    dailySafeToSpend: daysUntilPayday > 0 ? fromCents(Math.floor(safeToSpend / daysUntilPayday)) : null,
     daysUntilPayday,
     mode: recoveryGap > 0 ? 'RECOVERY' : 'NORMAL',
     obligations: protectedEssentials,
@@ -28,7 +33,8 @@ export function deduplicateObligations(obligations) {
   for (const item of obligations) {
     const key = item.linkedTransactionId
       ? `transaction:${item.linkedTransactionId}`
-      : `${normalize(item.merchant || item.description)}:${Number(item.convertedAmount ?? item.amount ?? 0).toFixed(2)}:${dateKey(item.dueDate)}`;
+      : item.protectedCostId ? `cost:${item.protectedCostId}:${dateKey(item.dueDate)}`
+      : `${normalize(item.merchant || item.description)}:${toCents(item.convertedAmount ?? item.amount)}:${dateKey(item.dueDate)}`;
     const existing = selected.get(key);
     if (!existing || (item.confirmed && !existing.confirmed)) selected.set(key, item);
   }

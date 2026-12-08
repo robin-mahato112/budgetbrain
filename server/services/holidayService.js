@@ -36,12 +36,13 @@ export async function holidaysFor(countryCode, year, provider = new NagerHoliday
 export function forecastPayday(expectedDate, holidays, behaviour = null) {
   const expected = new Date(expectedDate);
   const holiday = holidays.find((item) => dateKey(item.holidayDate || item.date) === dateKey(expected));
-  if (!holiday) return { expectedDate: expected, forecastDate: expected, holiday: null, requiresConfirmation: false, behaviour: 'SAME_DATE' };
-  if (!behaviour || behaviour === 'MANUAL') return { expectedDate: expected, forecastDate: expected, holiday: holiday.name, requiresConfirmation: true, behaviour: behaviour || null };
+  const nonBusinessDay = holiday?.name || ([0, 6].includes(expected.getUTCDay()) ? 'a weekend' : null);
+  if (!nonBusinessDay) return { expectedDate: expected, forecastDate: expected, holiday: null, requiresConfirmation: false, behaviour: 'SAME_DATE' };
+  if (!behaviour || behaviour === 'MANUAL') return { expectedDate: expected, forecastDate: expected, holiday: nonBusinessDay, requiresConfirmation: true, behaviour: behaviour || null };
   const forecast = new Date(expected);
   if (behaviour === 'PREVIOUS_BUSINESS_DAY') moveBusinessDay(forecast, -1, holidays);
   if (behaviour === 'NEXT_BUSINESS_DAY') moveBusinessDay(forecast, 1, holidays);
-  return { expectedDate: expected, forecastDate: forecast, holiday: holiday.name, requiresConfirmation: false, behaviour };
+  return { expectedDate: expected, forecastDate: forecast, holiday: nonBusinessDay, requiresConfirmation: false, behaviour };
 }
 
 function moveBusinessDay(date, step, holidays) {

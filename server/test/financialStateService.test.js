@@ -13,12 +13,35 @@ function build(overrides = {}) {
 }
 
 describe('authoritative financial state', () => {
+  it('requires an explicit confirmation before spending guidance on a bill-free plan', () => {
+    expect(build({ protectedCosts: [] }).readiness.ready).toBe(false);
+    const state = build({ protectedCosts: [], user: { ...user, noEssentialsConfirmed: true } });
+    expect(state).toMatchObject({ readiness: { ready: true }, noEssentialsConfirmed: true, safeToSpendCents: 90000, upcomingObligations: [] });
+    expect(state.confidenceReasons).toContain('You confirmed you have no essential bills');
+    expect(build({ protectedCosts: [], user: { ...user, nextPayday: null, noEssentialsConfirmed: true } }).readiness.ready).toBe(false);
+    expect(build({ user: { ...user, noEssentialsConfirmed: true } })).toMatchObject({ noEssentialsConfirmed: false, safeToSpendCents: 50000 });
+  });
+  it('does not hide a similar but distinct recurring bill', () => {
+    const state = build({ recurringPatterns: [{ id: 'other-rent', description: 'Rent', amount: 395, currency: 'AUD', cadence: 'MONTHLY', nextExpectedAt: '2026-08-31', protectionStatus: 'PROTECTED' }] });
+    expect(state.upcomingObligations).toHaveLength(2);
+    expect(state.safeToSpendCents).toBe(10500);
+  });
   it('protects each confirmed recurring occurrence and excludes ignored candidates', () => {
     const pattern = { id: 'phone', description: 'Phone', amount: 30, currency: 'AUD', cadence: 'WEEKLY', nextExpectedAt: '2026-08-26', protectionStatus: 'PROTECTED' };
     const state = build({ recurringPatterns: [pattern, { ...pattern, id: 'ignored', description: 'Ignored', protectionStatus: 'IGNORED' }] });
     expect(state.protectedAmount).toBe(560);
     expect(state.safeToSpend).toBe(440);
     expect(state.upcomingObligations.filter((item) => item.source === 'RECURRING')).toHaveLength(2);
+  });
+
+  it('keeps a January 31 transaction anchor after February and respects the first due date', () => {
+    const pattern = { id: 'monthly', description: 'Rent', amount: 123.45, currency: 'AUD', cadence: 'MONTHLY',
+      nextExpectedAt: new Date('2027-02-28'), scheduleAnchor: new Date('2027-01-31'), protectionStatus: 'PROTECTED' };
+    const cycle = { now: new Date('2027-01-30T07:00:00Z'), user: { ...user, nextPayday: new Date('2027-03-31') }, protectedCosts: [] };
+    const dates = item => build({ ...cycle, recurringPatterns: [item] }).upcomingObligations.map(bill => bill.dueDate);
+    expect(dates(pattern)).toEqual(['2027-02-28', '2027-03-31']);
+    expect(dates({ ...pattern, protectionStatus: 'PENDING' })).toEqual([]);
+    expect(dates({ ...pattern, scheduleAnchor: null })).toEqual(['2027-02-28', '2027-03-28']);
   });
 
   it('does not deduplicate two different weeks of a linked recurring bill', () => {
