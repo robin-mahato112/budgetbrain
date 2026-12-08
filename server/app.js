@@ -16,6 +16,8 @@ import aiRoutes from './routes/ai.js';
 import chatRoutes from './routes/chat.js';
 import demoBankRoutes from './routes/demoBank.js';
 import financeRoutes from './routes/finance.js';
+import integrationRoutes from './routes/integrations.js';
+import planHistoryRoutes from './routes/planHistory.js';
 
 export function createApp() {
   const app = express();
@@ -45,8 +47,8 @@ export function createApp() {
       return callback(new AppError(403, 'CORS_DENIED', 'Origin is not allowed'));
     },
     credentials: false,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-File-Name', 'X-Document-Kind'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-File-Name', 'X-Document-Kind', 'X-Column-Mapping'],
   }));
   app.use(express.json({ limit: '32kb' }));
   app.use((req, res, next) => {
@@ -85,6 +87,8 @@ export function createApp() {
   app.use('/api/chat', chatRoutes);
   app.use('/api/demo-bank', demoBankRoutes);
   app.use('/api/finance', financeRoutes);
+  app.use('/api/integrations', integrationRoutes);
+  app.use('/api/plan-history', planHistoryRoutes);
   app.use(notFoundHandler);
   app.use(errorHandler);
 

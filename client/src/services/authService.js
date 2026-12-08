@@ -8,5 +8,6 @@ export const authService = {
   getPreferences: () => api.get('/api/auth/preferences').then(({ data }) => data),
   updatePreferences: (payload) => api.patch('/api/auth/preferences', payload).then(({ data }) => data),
   exportData: () => api.get('/api/auth/export').then(({ data }) => data),
+  getPlanHistory: (before) => api.get('/api/plan-history', { params: before ? { before } : {} }).then(({ data }) => data),
   deleteAccount: (password) => api.delete('/api/auth/account', { data: { password } }).then(({ data }) => data),
 };

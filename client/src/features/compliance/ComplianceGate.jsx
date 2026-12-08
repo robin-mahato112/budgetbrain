@@ -19,11 +19,11 @@ export default function ComplianceGate() {
         <p className="eyebrow">Before you continue</p>
         <h2 id="consent-title">Money decisions deserve a human check.</h2>
         <p>
-          BudgetBrain uses AI to provide general educational information. It is not a licensed financial
-          adviser and its responses may be inaccurate.
+          BudgetBrain is a payday-aware spending safety tool. Your entered balance and protected
+          costs determine the estimate, not AI. It is not financial advice or a bank connection.
         </p>
         <ul>
-          <li>Your chat text is sent to the configured AI provider.</li>
+          <li>Optional AI-assisted entry sends submitted text or documents to the configured provider. Review every result.</li>
           <li>Do not enter account numbers, passwords or identity documents.</li>
           <li>Verify important decisions with an appropriately licensed professional.</li>
         </ul>

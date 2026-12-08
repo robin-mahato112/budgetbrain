@@ -3,14 +3,14 @@ import { deleteMyAccount, exportMyData, getMe, getMyPreferences, login, register
 import { asyncHandler } from '../lib/errors.js';
 import protect from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { loginSchema, passwordSchema, registerSchema } from '../validation/schemas.js';
+import { accountUpdateSchema, loginSchema, passwordSchema, registerSchema } from '../validation/schemas.js';
 
 const router = express.Router();
 
 router.post('/register', validate(registerSchema), asyncHandler(register));
 router.post('/login', validate(loginSchema), asyncHandler(login));
 router.get('/me', protect, asyncHandler(getMe));
-router.patch('/me', protect, asyncHandler(updateMyAccount));
+router.patch('/me', protect, validate(accountUpdateSchema), asyncHandler(updateMyAccount));
 router.get('/preferences', protect, asyncHandler(getMyPreferences));
 router.patch('/preferences', protect, asyncHandler(updateMyPreferences));
 router.get('/export', protect, asyncHandler(exportMyData));

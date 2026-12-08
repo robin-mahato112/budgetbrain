@@ -1,5 +1,6 @@
 import { AppError } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
+import { getFinancialState } from '../services/financialStateService.js';
 import { buildAiFinancialContext, buildMonthlyInsights, monthBounds } from '../services/financialContextService.js';
 import { assertAiConfigured, createGroqChatCompletion } from '../services/groqService.js';
 import { getAiUsage, recordAiTokens, reserveAiRequest } from '../services/usageService.js';
@@ -164,29 +165,32 @@ export async function actionPlan(req, res) {
 }
 
 export async function explainSafeToSpend(req, res) {
+  if (req.body?.shareWithGroq !== true) throw new AppError(400, 'CONSENT_REQUIRED', 'Confirm sharing this summary before requesting AI wording.');
   assertAiConfigured();
+  const state = await getFinancialState(req.user.id);
+  if (!state?.readiness.ready) throw new AppError(409, 'PLAN_INCOMPLETE', 'Complete your payday plan first.');
+  const summary = {
+    currency: state.currency,
+    currentBalance: state.availableBalance,
+    billsDueByPayday: state.upcomingObligationsTotal,
+    safetyBuffer: state.safetyBuffer,
+    safeToSpend: state.safeToSpend,
+  };
+  // Only share the totals that were displayed when the person opted in.
+  if (Object.entries(summary).some(([key, value]) => req.body.summary?.[key] !== value)) {
+    throw new AppError(409, 'PLAN_CHANGED', 'Your plan changed. Refresh the dashboard to review the current totals.');
+  }
   await reserveAiRequest(req.user.id);
-  const { insights } = await getUserFinancialInsights(req.user.id);
-  const safeSummary = [
-    `Mode: ${insights.moneyMode.name}`,
-    `Current balance: ${insights.moneyMode.currentBalance.toFixed(2)}`,
-    `Confirmed income before payday: 0.00`,
-    `Protected money before payday: ${insights.moneyMode.protectedMoney.toFixed(2)}`,
-    `Safe to spend: ${insights.moneyMode.guiltFreeSpending.toFixed(2)}`,
-    `Recovery gap: ${insights.moneyMode.recoveryGap.toFixed(2)}`,
-    `Next payday: ${insights.moneyMode.nextPayday}`,
-    `Confidence: ${insights.confidence.level}`,
-  ].join('\n');
 
   let completion;
   try {
     completion = await createGroqChatCompletion({
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'system', content: safeSummary },
+        { role: 'system', content: JSON.stringify(summary) },
         {
           role: 'user',
-          content: 'Explain the safe-to-spend number in one or two supportive sentences. Do not recalculate values. Do not give investment, tax, legal, or professional advice.',
+          content: 'Narrate the existing result in one or two short sentences. The bills and buffer are already reserved, and a negative safeToSpend indicates a shortfall. Use words without adding numerical figures or calculating anything. Do not recommend a purchase or give financial advice.',
         },
       ],
       maxTokens: 220,
@@ -212,18 +216,19 @@ async function getUserFinancialInsights(userId) {
   const previousStart = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 1));
   const [transactions, previousTransactions, debts, goals] = await Promise.all([
     prisma.transaction.findMany({
-      where: { userId, occurredAt: { gte: start, lt: end } },
+      where: { userId, deletedAt: null, occurredAt: { gte: start, lt: end } },
       orderBy: { occurredAt: 'desc' },
       take: 200,
     }),
     prisma.transaction.findMany({
-      where: { userId, occurredAt: { gte: previousStart, lt: start } },
+      where: { userId, deletedAt: null, occurredAt: { gte: previousStart, lt: start } },
       take: 200,
     }),
     prisma.debt.findMany({ where: { userId } }),
     prisma.savingsGoal.findMany({ where: { userId } }),
   ]);
-  const optionsForAi = { previousTransactions, debts, goals };
+  const financialState = await getFinancialState(userId);
+  const optionsForAi = { previousTransactions, debts, goals, financialState };
   return {
     insights: {
       ...buildMonthlyInsights(transactions, optionsForAi),

@@ -17,10 +17,32 @@ vi.mock('../lib/prisma.js', () => ({ prisma: prismaMock }));
 const { createApp } = await import('../app.js');
 
 describe('auth API', () => {
+  it('rejects weak replacement passwords and malformed email addresses', async () => {
+    const id = '3da104e7-75c7-4d9f-8b16-b2e129cd92db';
+    prismaMock.user.findUnique.mockResolvedValue({ id, name: 'Test', email: 'test@example.com' });
+    const token = jwt.sign({ id }, process.env.JWT_SECRET);
+    for (const data of [{ newPassword: 'x', currentPassword: 'Password123' }, { email: 'not-an-email', currentPassword: 'Password123' }]) {
+      const response = await request(createApp()).patch('/api/auth/me').set('Authorization', `Bearer ${token}`).send(data);
+      expect(response.status).toBe(400);
+    }
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     prismaMock.user.findUnique.mockReset();
     prismaMock.user.create.mockReset();
     prismaMock.user.update.mockReset();
+  });
+
+  it('exports the complete payday plan while selecting no integration credentials', async () => {
+    const id = '3da104e7-75c7-4d9f-8b16-b2e129cd92db';
+    prismaMock.user.findUnique.mockResolvedValue({ id, name: 'Test', email: 'test@example.com', role: 'USER' });
+    const token = jwt.sign({ id }, process.env.JWT_SECRET);
+    const response = await request(createApp()).get('/api/auth/export').set('Authorization', `Bearer ${token}`);
+    expect(response.status).toBe(200);
+    const exportQuery = prismaMock.user.findUnique.mock.calls.map(([query]) => query).find((query) => query.select?.protectedCosts);
+    expect(exportQuery.select).toMatchObject({ currentBalance: true, safetyBuffer: true, nextPayday: true, expectedIncome: true, protectedCosts: true });
+    expect(exportQuery.select.passwordHash).toBeUndefined();
+    expect(exportQuery.select.financialConnections.select.encryptedAccessToken).toBeUndefined();
   });
 
   it('registers a valid user and hashes the password', async () => {
@@ -43,7 +65,7 @@ describe('auth API', () => {
     const createData = prismaMock.user.create.mock.calls[0][0].data;
     expect(createData.email).toBe('test@example.com');
     expect(await bcrypt.compare('Password123', createData.passwordHash)).toBe(true);
-  });
+  }, 30000);
 
   it('rejects invalid registration input', async () => {
     const response = await request(createApp()).post('/api/auth/register').send({

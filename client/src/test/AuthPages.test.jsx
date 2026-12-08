@@ -14,7 +14,7 @@ describe('auth pages', () => {
   });
 
   it('submits login credentials', async () => {
-    render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Login /></MemoryRouter>);
+    render(<MemoryRouter><Login /></MemoryRouter>);
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'test@example.com' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Password123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -22,7 +22,7 @@ describe('auth pages', () => {
   });
 
   it('requires consent and submits registration', async () => {
-    render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Register /></MemoryRouter>);
+    render(<MemoryRouter><Register /></MemoryRouter>);
     const button = screen.getByRole('button', { name: 'Create account' });
     expect(button).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Test User' } });

@@ -1,339 +1,204 @@
-# BudgetBrain AI
+# BudgetBrain
 
-BudgetBrain is a Payday Guardrail + Money Pressure app. Banking apps show your balance, but your balance is not the same as spendable money. BudgetBrain protects essentials first, then shows what is safe to spend before payday.
+A payday-aware spending safety tool with optional AI-assisted entry. It answers one question: **what can I spend before my next payday after protecting essential costs?**
 
-> BudgetBrain is an educational tool, not a licensed financial adviser. AI explanations are supportive summaries of backend calculations, not professional financial advice.
+> Manual balance snapshot. Fictional demo scenarios. No live bank connection.
+> This is a portfolio prototype, not financial advice or a guarantee that a purchase is safe.
 
-BudgetBrain uses one transparent formula:
-
-```text
-Safe to Spend = Current Balance + Confirmed Income Before Payday - Protected Money Before Payday
-```
-
-AI is secondary. The backend calculates safe-to-spend, protected money, recovery gap and money mode. AI only explains those backend results in plain English using a safe summary.
-
-## Why this project matters
-
-BudgetBrain demonstrates the kind of product engineering expected in a real SaaS codebase: secure authentication, relational data modeling, validation, rate limiting, error handling, privacy controls, automated verification, deployment configuration and a polished responsive interface. The goal is not just to show screens, but to show a maintainable path from local development to production deployment.
-
-## Project Summary
-
-BudgetBrain helps users answer one practical question: how much money is actually safe to spend before payday after rent, food, transport, bills, debt and essentials are protected?
-
-The app supports demo bank sync, Payday Setup, Protected Essentials, Transactions, Mini Guard preview, Freedom/Watch/Recovery modes, Money Pressure, Can I Afford This, Smart Add, and small AI explanations.
-
-## Real Problems This Project Solves
-
-BudgetBrain AI is built around one everyday problem: people can see their bank balance, but they cannot easily see what is safe to spend before payday after essentials are protected.
-
-It focuses on:
-
-- Surviving until payday.
-- Protecting rent, food, transport, bills, debt and essentials.
-- Avoiding accidental overspending.
-- Showing safe-to-spend clearly.
-- Showing Money Pressure calmly.
-- Helping users recover if they are short.
-
-## Product Features Mapped To Problems
-
-| Real Problem | BudgetBrain AI Feature |
-|---|---|
-| Real Problem | BudgetBrain AI Feature |
-|---|---|
-| Bank balance is not spendable money | Safe-to-Spend calculation |
-| Essentials need protection first | Protected Essentials |
-| Payday is close and money is tight | Money Pressure |
-| User is short before payday | Recovery Mode and short Recovery Plan |
-| Demo review needs realistic data | Demo Bank Connection |
-| User wants quick status | Mini Guard Preview |
-| Manual data entry is slow | CSV import and Smart Add preview |
-| Numbers need plain-English explanation | Explain This Number |
-
-## What I Built To Demonstrate
-
-This project demonstrates full-stack product engineering: authenticated user flows, provider-based demo bank sync, relational data modeling, validation, security middleware, AI provider integration, usage limits, testing, deployment configuration, privacy-aware account controls, CSV transaction import, safe-to-spend calculation and AI explanations.
-
-## Demo Bank Connection
-
-BudgetBrain includes a mock bank connection for demo and portfolio review.
-
-This does not connect to a real bank. It simulates bank syncing by importing realistic demo balances, income deposits, bills, debt repayments and transactions.
-
-The app is designed with a provider-based architecture so a real Open Banking provider could be added later.
-
-## Future Real Bank Integration
-
-A real production version would connect through an Open Banking / Consumer Data Right provider. BudgetBrain does not store real bank login credentials.
-
-## AI Role
-
-AI does not calculate financial truth. The backend calculates safe-to-spend, protected money, recovery gap and mode. AI only explains the result in plain English using a safe summary.
-
-## Live Demo
-
-Frontend: Coming soon
-Backend API: Coming soon
-
-## Demo Access
-
-Demo user: demo@budgetbrain.local
-Password: DemoPassword123
-
-Demo access will be enabled after deployment.
-
-## Product Preview
-
-Screenshots should focus on the final product surface:
-
-- Dashboard
-- Connect Bank
-- Payday Setup
-- Protected Essentials
-- Transactions
-- Mini Guard
-- Settings
-
-## Core Features
-
-- Secure registration, login and protected routes with JWT authentication.
-- Payday Guardrail dashboard with safe-to-spend, protected essentials, next payday, Money Pressure, confidence and last synced status.
-- Demo Bank Connection with Freedom, Watch, Recovery, Student Worker and Renter scenarios.
-- Mini Guard preview for quick safe-to-spend status.
-- CSV transaction import with backend validation and keyword auto-categorization.
-- Payday Setup for current balance, next payday, pay amount, income frequency and confidence.
-- Protected Essentials setup for rent, food basics, transport, phone/internet, insurance, debt, subscriptions and emergency buffer.
-- Money Pressure Check with Low, Medium, High and Critical levels.
-- Freedom Mode, Watch Mode and Recovery Mode based on protected money, safe-to-spend and recovery gap.
-- Short Recovery Plan when safe-to-spend or balance goes negative.
-- Can I Afford This checker for possible purchases, with mode-aware responses that avoid shame-based language.
-- Smart entry workflow for receipt, payslip, bill and CSV uploads with preview before saving.
-- Quick-add sentence parser for entries such as "I spent $25 on lunch and $60 on petrol today."
-- Searchable transaction table with source and review status.
-- Small AI explanations powered by Groq using safe summaries only.
-- Daily and monthly AI usage limits to control provider cost and abuse.
-- Compact Settings with Account, Security, Payday, Demo Bank, Data & Privacy, AI Settings and Notifications.
-- Responsive React UI with light/dark theme support.
-
-## Tech Stack
-
-| Area | Technology |
-|---|---|
-| Frontend | React 18, Vite, React Router, Axios, CSS modules/global styles |
-| Backend | Node.js, Express, Zod, Helmet, CORS, express-rate-limit |
-| Database | PostgreSQL, Prisma ORM, checked-in migrations |
-| Auth | bcrypt password hashing, JWT access tokens |
-| AI | Groq SDK |
-| Observability | Pino structured logs, optional Sentry |
-| Testing | Vitest, React Testing Library, Supertest |
-| Deployment | Render/Railway backend config, Vercel frontend config |
-
-## Architecture
+## What the number means
 
 ```text
-React Client
-     |
-     | REST API calls
-     v
-Express API
-     |
-     | Prisma ORM
-     v
-Prisma ORM
-     |
-     v
-PostgreSQL Database
-
-Express API ---> Groq AI API
-Express API ---> Gemini/OCR extraction
-Express API ---> Mock Bank Provider
+Safe to Spend = entered current balance
+              - protected expense occurrences from today through payday
+              - safety buffer
 ```
 
-The API stores users, chats/messages for small AI explanations, transactions, demo bank data, uploaded-document previews and AI usage records in PostgreSQL. User-owned data is connected through database relations and cascades, so account deletion removes associated records.
+Expected pay is **not** added to today's balance. For variable wages, enter a conservative estimate. The payday check-in records actual pay and the balance you have reconciled **after** it arrives; it never adds pay to that balance again. Variable-income estimates become the lower of the previous estimate and actual receipt (including zero). A higher receipt does not raise the estimate automatically. If payday is delayed, change its date so the longer window includes additional bills.
 
-Backend services include Auth, Income, Protected Money, Transaction, Demo Bank Provider, Bank Sync, Safe-to-Spend Engine, AI Explanation, Document Extraction, and Privacy / Export / Delete.
+- Weekly and fortnightly schedules retain their anchor across pay cycles.
+- Monthly schedules clamp to the month's last day without losing the original anchor: January 31 → February 28 → March 31.
+- Paused, optional, unreviewed and out-of-window expenses do not reduce the allowance. The dashboard lists exclusions and their reasons.
+- Negative results show a shortfall. A past/unconfirmed payday blocks spending guidance.
+- Calendar boundaries use **Australia/Sydney**, including daylight saving. Bills due on payday are included; future income is excluded.
+- Daily allowance rounds down to the nearest cent.
+- The authoritative calculation and purchase checks use integer cents. PostgreSQL still stores exact `Decimal` amounts; legacy API dollar fields and non-core analytics remain. This is **not** an application-wide integer-storage migration.
+- The server supplies the result. AI may narrate it or propose entry fields for review; AI does not determine the allowance.
 
-Backend calculations are the source of truth. AI explains backend results but does not decide financial values.
+The ledger and manual balance update separately: entering or importing a transaction does not silently adjust the balance. When logging a purchase from the dashboard, choose whether to deduct it from the entered balance. If the balance already includes that purchase, choose the ledger-only option. Demo history uses uneven wages, refunds, merchant references, utility bills and a late-payroll scenario; those rows are fictional, not a reconciled bank statement.
 
-Detailed docs:
+## Run locally
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [System Sequence Diagrams](docs/SSD.md)
-- [Data Design](docs/DATA_DESIGN.md)
-- [Bank Sync](docs/BANK_SYNC.md)
-- [Mockups](docs/MOCKUPS.md)
-- [User Flow](docs/USER_FLOW.md)
+Requirements: Node.js 22, npm, PostgreSQL 17 (or Docker Desktop).
 
-## Engineering Decisions
+From the repository directory containing this README:
 
-- **PostgreSQL + Prisma:** relational finance data benefits from constraints, indexed user ownership, migrations and predictable joins. Prisma keeps the data model explicit and reviewable.
-- **JWT authentication:** short-lived access tokens keep the API stateless while still protecting every finance, chat, export and delete route.
-- **AI usage limits:** daily and monthly limits are enforced before provider calls to reduce abuse, control cost and make AI behavior more production-aware.
-- **Privacy controls:** account export and account deletion are included because finance products must treat user data lifecycle as a first-class feature.
-- **AI context tradeoff:** the assistant receives summarized monthly totals and category signals, not raw account identity or unnecessary personal details.
-- **CSV import tradeoff:** CSV upload supports a practical fintech workflow without needing real bank integrations or storing bank credentials.
-- **Document extraction tradeoff:** the current portfolio version uses a safe extraction preview workflow and confirmation gate. Production OCR/storage would move pending uploads to encrypted object storage with durable database records.
-
-## Local Setup
-
-Requirements:
-
-- Node.js 20+
-- Docker Desktop, or a local PostgreSQL 14+ database
-- A Groq API key
-
-## Groq AI Setup
-
-BudgetBrain AI uses Groq for AI-powered summaries and financial insights.
-
-Create a Groq API key from Groq Console, then add it to the backend `.env` file:
-
-```env
-GROQ_API_KEY=your_key_here
-GROQ_MODEL=llama-3.1-8b-instant
-AI_FEATURES_ENABLED=true
-AI_DAILY_LIMIT=20
-AI_MONTHLY_LIMIT=300
-```
-
-Never commit `.env` files or real API keys to GitHub. The React frontend never calls Groq directly; it only calls BudgetBrain backend endpoints such as `/api/ai/chat`, `/api/ai/monthly-diagnosis`, and `/api/ai/action-plan`.
-
-Start PostgreSQL:
-
-```bash
+```sh
+npm ci --prefix server
+npm ci --prefix client
 docker compose up -d postgres
 ```
 
-Install dependencies:
+Copy `server/.env.example` to `server/.env` and configure:
 
-```bash
-npm run install:all
-```
+| Variable | Local value |
+| --- | --- |
+| DATABASE_URL | postgresql://budgetbrain:budgetbrain@localhost:5432/budgetbrain |
+| JWT_SECRET | Your own randomly generated value, at least 32 characters |
+| CLIENT_URL | http://localhost:5173 |
+| SERVER_URL | http://localhost:5000 |
+| AI_FEATURES_ENABLED | false |
+| GEMINI_OCR_ENABLED | false |
 
-Create local environment files:
+The Docker username/password above are **local-only examples**, never production credentials. Leave optional provider keys empty. Generate a secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
-```bash
-copy server\.env.example server\.env
-copy client\.env.example client\.env
-```
-
-Update `server/.env`:
-
-```env
-NODE_ENV=development
-PORT=5000
-DATABASE_URL=postgresql://budgetbrain:budgetbrain@localhost:5432/budgetbrain?schema=public
-JWT_SECRET=replace_with_a_unique_32_character_minimum_secret
-GROQ_API_KEY=replace_with_your_groq_api_key
-GROQ_MODEL=llama-3.1-8b-instant
-AI_FEATURES_ENABLED=true
-CLIENT_URL=http://localhost:5173
-SENTRY_DSN=
-AI_DAILY_LIMIT=20
-AI_MONTHLY_LIMIT=300
-LOG_LEVEL=info
-```
-
-Apply database migrations:
-
-```bash
+```sh
 npm run db:deploy
+npm run server:dev
 ```
 
-Run the API and frontend in separate terminals:
+In another terminal:
 
-```bash
-npm run server:dev
+```sh
 npm run client:dev
 ```
 
-Open the app at:
+Open http://localhost:5173 and register. On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
 
-```text
-http://localhost:5173
-```
+Optional: `npm run db:seed` creates fictional data for `demo@budgetbrain.local` / `DemoPassword123`. **Seeding resets that demo account's records and password.** Do not seed a live environment or a demo account you want to preserve.
 
-The API health endpoint is:
+## Main workflow
 
-```text
-http://localhost:5000/health
-```
+1. Register and read the disclosure. Guided onboarding asks about frequency, last payday, variable pay, conservative income and today's balance, one question per screen.
+2. Review the suggested buffer (10% of conservative pay, rounded down to cents). It is editable, not personalised financial advice.
+3. Add recurring essentials individually or use the common-student-expenses template. Template amounts are blank: review real amounts and due dates. If you have no essential bills, explicitly confirm this choice. Skipping the step keeps guidance incomplete.
+4. Review the suggested next payday. Weekends and available holiday data shift the suggestion to the next business day; confirm or edit the date for your employer. Holiday data can be missing, stale or include another state's holidays. The app does not claim a verified payroll calendar.
+5. Inspect Safe to Spend, the counted/excluded breakdown, and Healthy / Tight / Shortfall / Setup incomplete status. Balance snapshots warn after three Sydney calendar days; legacy snapshots have an unknown age until explicitly updated. Importing transactions does not mark a balance fresh.
+6. Near payday (two days before, or overdue), the dashboard offers a check-in. After pay actually arrives, enter actual income, the reconciled balance including that pay, and a confirmed next payday. Existing recurring bills carry into the new window. The API accepts receipt dates no earlier than three days before the old payday, rejects duplicate receipts, and uses a plan revision to prevent stale-tab overwrites.
+7. For a purchase today, preview the remaining balance, daily allowance and shortfall. Log it once and choose whether to deduct it. A future-date check previews the rest of the current cycle.
+8. Add a sentence such as “I earned $647.84 from Wharf Bistro yesterday and paid $14.65 for lunch today.” Review the two ledger entries, edit their amounts or types and confirm. Text receipts and payslips offer editable fields. An unpaid bill can become a one-time protected cost. For CSV statements, map the columns, refresh the preview and confirm valid rows.
+9. In **Financial Sources**, compare your entered balance with a fictional scenario. Accept the sample only if you want to replace the entered amount. A server-configured Hooli test account adds an optional sandbox comparison. [Sandbox setup](docs/basiq-sandbox.md)
+10. In **Settings → Plan history**, inspect changes to balance, buffer, pay dates and protected expenses. **Data & Privacy** offers account export and deletion. The history starts when the history migration is installed.
 
-## Verification
+Onboarding saves the plan and bills in one database transaction. Retrying it cannot duplicate bills. Run the included additive migrations and regenerate Prisma Client after updating an existing checkout. No seed/reset is needed.
 
-Run the full test suite from the repository root:
+For a deterministic check: balance **684.37**, buffer **87.29**, payday **14 days away**, weekly rent **278.65** starting tomorrow. Two rent payments are protected, leaving **39.78**. Lower the balance to **10.01** and the shortfall is **634.58**.
 
-```bash
+## Tests and CI
+
+The test suite exercises the finance engine, authenticated APIs, React screens and browser journeys. Local browser checks use Microsoft Edge (Chromium) with a separate PostgreSQL database. GitHub Actions uses bundled Chromium.
+
+Local verification on 8 December 2026 passed 167 backend tests, 43 frontend tests and all 16 Playwright runs (eight journeys at desktop and mobile sizes). The production frontend also built successfully.
+
+| Use case to try | Expected outcome |
+| --- | --- |
+| A student enters a balance of $684.37, a buffer of $87.29 and weekly rent of $278.65 starting tomorrow. Payday is 14 days away. | Two rent payments are counted. Safe to Spend is $39.78. |
+| The student checks a $45.00 purchase. | The preview shows a $5.22 shortfall. The ledger and balance stay the same until the user logs a purchase. |
+| A casual worker earns $612.37 after estimating $784.65 and checks in with a reconciled balance of $903.28. | The next estimate falls to $612.37. The balance stays $903.28. Recurring bills roll forward. |
+| A worker imports the same bank statement twice or remaps the amount column. | Review refreshed values before confirming. Duplicate rows are identified and saved only once. |
+| A user edits the buffer while using an older balance snapshot. | The update changes the allowance and appears in history. The original balance date is preserved until the user checks it again. |
+
+```sh
 npm test
-```
-
-Build the frontend:
-
-```bash
 npm run build
 ```
 
-Useful targeted commands:
+Vitest covers calculation edge cases, recurrence, Sydney midnight/DST, fractional-cent validation, auth, ownership, CSV validation, CORS, onboarding retries, stale-tab check-ins and UI behavior. A deterministic generated-property test exercises 1,000 cases for cent conservation, monotonic costs/buffer, duplicate obligations and daily rounding; it is not an exhaustive proof or a coverage percentage.
 
-```bash
-npm run server:test
-npm run client:test
-npm run db:migrate -- --name descriptive_migration_name
-npm run db:seed
+Playwright runs the real registration → saved payday → recurring bill → reload → pause → shortfall flow on desktop and mobile Chromium, with real PostgreSQL persistence and two-account isolation checks. It does not mock financial-state responses.
+
+The other browser journeys cover guided onboarding, variable-income check-in, a plan with no essential bills, purchase preview and logging, CSV remapping and duplicate detection, reviewed sentence and bill entry, balance reconciliation, and settings history with export and per-user isolation.
+
+Use a **separate disposable database**. Migrate it before running:
+
+```powershell
+docker exec budgetbrain-main-postgres-1 createdb -U budgetbrain budgetbrain_e2e
+$env:DATABASE_URL = 'postgresql://budgetbrain:budgetbrain@localhost:5432/budgetbrain_e2e'
+npm.cmd --prefix server run db:deploy
+$env:E2E_DATABASE_URL = $env:DATABASE_URL
+Set-Location client
+npx.cmd playwright install chromium
+npm.cmd run test:e2e
 ```
 
-The current suite covers authentication, validation, finance endpoints, CSV import, money mode calculations, affordability checks, chat persistence, AI limit behavior, dashboard rendering, auth pages, theme switching, input typing regressions and the mini chatbot.
+Use your actual PostgreSQL container name from `docker ps`. In Bash, set the same variables with `export`. Tests start their own API on 5001 and frontend on 4173 and remove only accounts they create. They refuse to run without `E2E_DATABASE_URL` and never reuse running development servers.
 
-## Known Limitations / Future Work
+Reports/screenshots are written to `client/playwright-report` and `client/test-results`; failure traces can contain test tokens, so keep these artifacts private and short-lived. CI uses an ephemeral PostgreSQL service and retains artifacts for seven days.
 
-- BudgetBrain is not connected to real bank APIs.
-- AI responses are educational only and are not professional financial, tax, legal or credit advice.
-- CSV auto-categorization is keyword-based and intentionally simple.
-- Smart document extraction uses heuristic preview data in this portfolio build; production OCR/model extraction and encrypted file storage are future work.
-- Privacy and AI preference settings are implemented as runtime preferences in this build; durable preference storage is a future database migration.
-- Current balance is estimated from recorded monthly income and expenses until a real bank-balance integration exists.
-- Live demo deployment is still pending.
-- Future work includes recurring transactions, richer charts, bank-provider integrations, downloadable reports and deeper AI spending insights.
+[The GitHub Actions workflow](.github/workflows/ci.yml) runs tests, build and browser checks on pushes and pull requests. A checked-in workflow is not evidence of a successful remote run: inspect the Actions tab after pushing. Require the `verify` job in branch protection.
 
-## Security And Production Notes
+## Architecture
 
-- Use a unique 32+ character `JWT_SECRET` in every environment.
-- Keep `DATABASE_URL`, `JWT_SECRET`, `GROQ_API_KEY` and `SENTRY_DSN` out of the Vite client and out of Git.
-- Production CORS only allows the configured `CLIENT_URL`.
-- AI usage limits are enforced before provider calls to reduce abuse and cost exposure.
-- Request validation is handled with Zod schemas.
-- Helmet, rate limiting and structured error handling are enabled on the API.
-- The included Privacy and Terms pages are drafts and should be reviewed by qualified counsel before public launch.
+| Layer | Responsibility |
+| --- | --- |
+| React / Vite | Entry forms, responsive dashboard, accessible controls, server-result display |
+| Express routes and Zod | Authentication, ownership checks, validation, bounded uploads |
+| scheduleService | Date-only recurrence and Sydney calendar boundaries |
+| financialStateService | Current-user inputs, occurrence projection, exclusions, readiness |
+| safeToSpendService / money | Deterministic integer-cent calculation |
+| purchaseAssessmentService | Purchase decision against that same state |
+| Prisma / PostgreSQL | Exact decimal storage and user-owned records |
+| Optional AI providers | Reviewed entry extraction and narration, never the calculation authority |
 
-## Deployment
+The finance provider mounts after authentication and unmounts on logout. Main navigation focuses on the payday flow; older YNAB, Mini Guard and analytics code remains in the repository without being promoted as a live feature.
 
-Backend options:
+## Render deployment: configuration handoff
 
-- Render Blueprint via `render.yaml`
-- Railway service via `server/railway.toml`
-- Any Node-compatible host with PostgreSQL and environment variables configured
+Prepared, **not deployed**. [render.yaml](render.yaml) describes a static frontend, Node API and PostgreSQL database in Singapore. It defaults to free demo plans and checks-passing deploys. Review Render's resource summary before applying it, especially if you already have resources with these names.
 
-Frontend options:
+1. Push the reviewed branch to GitHub and check that CI passes.
+2. In Render choose **New → Blueprint**, connect this repository, select that branch and `render.yaml`.
+3. Review the proposed frontend/API hostnames. Enter the URL settings below using the **actual** hostnames, including any suffix Render assigns.
+4. Confirm plans and create the resources yourself. No account credentials belong in the repository or chat.
+5. If hostnames differ after creation, correct both services' environment values and redeploy. Frontend variables are compiled at build time.
 
-- Vercel using `client/vercel.json`
-- Any static host that can serve the Vite `client/dist` output
+| Service | Setting | Value to configure |
+| --- | --- | --- |
+| API | CLIENT_URL | https://YOUR-FRONTEND.onrender.com — origin only, no trailing slash |
+| API | SERVER_URL | https://YOUR-API.onrender.com |
+| Frontend | VITE_API_URL | https://YOUR-API.onrender.com — **no /api suffix** |
+| API | DATABASE_URL | Blueprint injects the internal PostgreSQL connection |
+| API | JWT_SECRET | Blueprint generates a unique secret |
+| API | AI_FEATURES_ENABLED / GEMINI_OCR_ENABLED | false initially |
 
-Required production variables:
+No Groq, Gemini or Basiq key is required for the manual calculation flow. If you deliberately enable optional AI later, configure its keys only on the API service, review data handling, then change the relevant flags. Never put secrets in a `VITE_*` variable.
 
-| Variable | Purpose |
-|---|---|
-| `NODE_ENV=production` | Enables production behavior |
-| `PORT` | API listening port |
-| `DATABASE_URL` | PostgreSQL connection string |
-| `JWT_SECRET` | Access token signing secret |
-| `GROQ_API_KEY` | AI provider credential |
-| `CLIENT_URL` | Exact frontend origin |
-| `AI_DAILY_LIMIT` | Per-user daily AI request limit |
-| `AI_MONTHLY_LIMIT` | Per-user monthly AI request limit |
-| `SENTRY_DSN` | Optional error monitoring |
-| `LOG_LEVEL` | API log verbosity |
-| `VITE_API_URL` | Frontend API base URL |
+The frontend uses an SPA rewrite to `/index.html`. The API health check is `/health` and checks database connectivity. Migrations run before API startup for this single-instance demo. For a paid/multi-instance setup, move migrations to a dedicated pre-deploy step and establish backups.
 
-## Repository Hygiene
+After deployment, verify: API health; registration/login; saved payday; protected bill creation and pause; refresh persistence; mobile layout; second-account isolation; a direct refresh on `/protected-essentials`. Do not run destructive tests against your live database.
 
-The project intentionally excludes local secrets, generated builds, logs, dependency folders and database exports through `.gitignore`. Demo data should be fictional only.
+**Free-plan limitation:** Render's free API can sleep and free PostgreSQL is time-limited. This configuration is for a short-lived demo, not durable storage for real financial data. Choose a suitable paid database and backup policy before a sustained user trial. See [Render free-service limits](https://render.com/docs/free) and [Blueprint settings](https://render.com/docs/blueprint-spec).
+
+## Security status and remaining work
+
+Implemented controls include password hashing, short-lived JWTs, login/API rate limiting, per-user record ownership, account-change validation, exact-cent entry validation, CSV size/type/filename checks, secret exclusions and restricted production CORS.
+
+This is not a security certification. Before handling real financial data:
+
+- The December verification found zero known advisories in the client production lockfile. The server production audit reported five high findings across Prisma configuration dependencies, Prisma and Vite after compatible patches. Review upstream upgrades and test the migration tooling before a public launch. Recheck both production and development dependency trees when releasing.
+- Review token storage (currently browser localStorage), session revocation, password recovery, distributed rate limiting and production monitoring.
+- Make AI/privacy preferences durable and enforce them consistently; some legacy settings currently exist only in runtime memory.
+- Resolve debt due dates: legacy debt minimum payments use an explicitly disclosed payday estimate.
+- Finish any full integer-storage/API migration with a tested data migration; don't claim the whole codebase is cents-only.
+- Have deployment privacy/terms and operational practices reviewed before a real-user launch.
+
+The Render blueprint is prepared for an operator to deploy. A public deployment and participant feedback are still pending.
+
+The dashboard prompts for a check-in near payday. Edit history records changes after migration, including check-ins. Because the history is change-based, a field with the same value across two cycles has no separate change entry. Onboarding duration still needs measurement with participants.
+
+## Basiq sandbox and user validation
+
+The optional adapter reads one pre-consented Hooli AUD test account for one authorized BudgetBrain user. The operator configures the account and credentials server-side. Provider fixtures cover account restrictions, freshness and failures. Verification against a Basiq developer account requires sandbox credentials. [Sandbox setup](docs/basiq-sandbox.md)
+
+For a two-week pilot, recruit five consenting participants on casual or weekly pay. Start with fictional data. Ask each to set up a plan, explain the number back, change a bill, handle a late payday and recover from a shortfall. Record anonymised task success, calculation mismatches, stale-balance mistakes, confusion and severity. Check in on days 3, 7 and 14; offer deletion/export, avoid collecting bank credentials, and never present the estimate as advice. Publish actual findings, not invented testimonials or usage statistics.
+
+## Demo media
+
+![Current payday dashboard with fictional test data](docs/screenshots/payday-plan-desktop.png)
+
+[Mobile screenshot](docs/screenshots/payday-plan-mobile.png) · [Short automated demo recording (WebM)](docs/payday-demo.webm)
+
+[Guided onboarding on mobile](docs/screenshots/onboarding-mobile.png) · [Payday check-in on desktop](docs/screenshots/payday-checkin-desktop.png)
+
+These captures come from the passing real-database browser test, using a disposable fictional account. The recording shows setup, recurrence, pause/resume and shortfall; it is an automated walkthrough, not a user-study recording. Older screenshots under `docs/screenshots` are historical and do not represent this focused flow.
+
+To refresh media locally, set `RECORD_DEMO=1` when running Playwright. Screenshots and videos appear under `client/test-results`; inspect them before copying into public documentation. Do not publish traces or real-user recordings.

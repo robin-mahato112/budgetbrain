@@ -22,7 +22,7 @@ vi.mock('../hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('../hooks/useFinance', () => ({ useFinance: () => finance }));
 vi.mock('../services/budgetService', () => ({ budgetService: { uploadDocument: vi.fn() } }));
 
-const router = (ui) => <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{ui}</MemoryRouter>;
+const router = (ui) => <MemoryRouter>{ui}</MemoryRouter>;
 
 describe('input typing regressions', () => {
   beforeEach(() => {
@@ -65,15 +65,15 @@ describe('input typing regressions', () => {
     expect(email).toHaveValue('robin.mahato@example.com');
   });
 
-  it('keeps payday setup fields editable with spaces and later edits', () => {
+  it('keeps the payday date editable without accepting ambiguous free text', () => {
     render(<PaydaySetup />);
 
     const payday = screen.getByLabelText('Next payday');
     fireEvent.change(payday, { target: { value: 'Friday after work' } });
-    expect(payday).toHaveValue('Friday after work');
+    expect(payday).toHaveValue('');
 
-    fireEvent.change(payday, { target: { value: 'Friday' } });
-    expect(payday).toHaveValue('Friday');
+    fireEvent.change(payday, { target: { value: '2026-10-09' } });
+    expect(payday).toHaveValue('2026-10-09');
   });
 
   it('opens the compact account menu from the top bar', () => {

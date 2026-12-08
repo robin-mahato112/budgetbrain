@@ -50,6 +50,13 @@ export function AuthProvider({ children }) {
     return account;
   };
 
-  const value = useMemo(() => ({ user, loading, login, register, logout }), [user, loading, logout]);
+  const updateProfile = useCallback(async changes => {
+    const saved = await authService.updateProfile(changes);
+    // A slow save must not restore a logged-out account or change a newly signed-in user's profile.
+    setUser(current => current && current._id === saved._id ? { ...current, ...saved } : current);
+    return saved;
+  }, []);
+
+  const value = useMemo(() => ({ user, loading, login, register, logout, updateProfile }), [user, loading, logout, updateProfile]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

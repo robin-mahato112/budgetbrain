@@ -1,32 +1,26 @@
 import MoneyModePanel from '../components/dashboard/MoneyModePanel';
-import InsightCards from '../components/dashboard/InsightCards';
-import InsightCharts from '../components/dashboard/InsightCharts';
+import PaydayPlan from '../components/dashboard/PaydayPlan';
 import RecentTransactions from '../components/dashboard/RecentTransactions';
-import DemoBankPanel from '../components/dashboard/DemoBankPanel';
-import MiniGuardPreview from '../components/dashboard/MiniGuardPreview';
 import SmartEntryPanel from '../components/dashboard/SmartEntryPanel';
 import PageContainer from '../components/layout/PageContainer';
 import { useFinance } from '../hooks/useFinance';
+import PlanReview from '../components/dashboard/PlanReview';
 
 export default function Dashboard() {
   const { error } = useFinance();
   return (
     <PageContainer
-      eyebrow="Overview"
-      title="Your payday guardrail"
-      description="Bank balances show money in the account. BudgetBrain shows what is safe to spend before payday after essentials are protected."
+      eyebrow="Your money, in focus"
+      title="Big picture. Clear next move."
+      description="Essentials first. Know what's left before your next payday."
     >
       {error && <p className="data-warning" role="status">{error}</p>}
+      <PlanReview />
       <MoneyModePanel />
-      <MiniGuardPreview />
-      <InsightCards />
-      <InsightCharts />
-      <div className="dashboard-grid">
-        <div className="dashboard-grid__main">
-          <DemoBankPanel />
-          <SmartEntryPanel />
+      <PaydayPlan />
+      <div className="dashboard-activity">
           <RecentTransactions />
-        </div>
+          <SmartEntryPanel />
       </div>
     </PageContainer>
   );
