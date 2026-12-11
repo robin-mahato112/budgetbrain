@@ -1,15 +1,15 @@
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 
-const src = fileURLToPath(new URL('./src/', import.meta.url));
+const src = normalizePath(fileURLToPath(new URL('./src', import.meta.url))) + '/';
 // The device build resolves the service transport at compile time. Requests
 // cannot fall back to the remote API when storage is unavailable.
 const deviceTransport = {
   name: 'budgetbrain-device-transport',
   enforce: 'pre',
   resolveId(id, importer) {
-    if (importer?.startsWith(src) && (id === './api' || id.endsWith('/services/api'))) return src + 'local/api.js';
+    if (importer && normalizePath(importer).startsWith(src) && (id === './api' || id.endsWith('/services/api'))) return src + 'local/api.js';
   },
 };
 
