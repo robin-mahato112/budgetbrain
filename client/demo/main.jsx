@@ -2,10 +2,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowUpRight, CalendarDays, Check, CircleAlert, CircleCheck, CodeXml, House,
-  Info, RotateCcw, ShieldCheck, Sparkles, Wallet, X,
+  Info, RotateCcw, Send, ShieldCheck, Sparkles, Wallet, X,
 } from 'lucide-react';
 import { cash } from '../src/components/planning/display.js';
 import { previewPurchase } from './check.js';
+import { answerQuestion } from './assistant.js';
 import mark from './icon.svg';
 import './style.css';
 
@@ -20,32 +21,29 @@ function Phone() {
   </div>;
 }
 
-function Ask({ outcome }) {
-  const [current, setCurrent] = useState(null);
-  const [pending, setPending] = useState(false);
-  const [answers, setAnswers] = useState({});
-  const [error, setError] = useState(false);
+function Ask({ outcome, plan, change }) {
+  const [input, setInput] = useState('');
+  const [response, setResponse] = useState(null);
   const reply = useRef(null);
   useEffect(() => {
-    if (current && !pending) reply.current?.scrollIntoView({ block: 'nearest' });
-  }, [current, pending]);
-  async function ask(question) {
-    if (pending) return;
-    setCurrent(question);
-    setError(false);
-    if (answers[question]) return;
-    setPending(true);
+    if (response) reply.current?.scrollIntoView({ block: 'nearest' });
+  }, [response]);
+
+  async function ask(prompt) {
+    if (!prompt.trim()) return;
+    const answer = answerQuestion(prompt.trim(), plan);
+    setResponse(answer);
+    setInput('');
+    // Optional cloud expansion only uses a fixed prompt ID and scenario code.
+    if (import.meta.env.VITE_DEMO_GATEWAY_ENABLED !== 'true' || !Object.hasOwn(questions, answer.intent)) return;
     try {
-      const response = await fetch('/api/explain?' + new URLSearchParams({ outcome, question }),
+      const res = await fetch('/api/explain?' + new URLSearchParams({ outcome, question: answer.intent }),
         { credentials: 'omit', signal: AbortSignal.timeout(20000) });
-      if (!response.ok) throw new Error();
-      const data = await response.json();
-      if (!data.answer) throw new Error();
-      setAnswers((before) => ({ ...before, [question]: data.answer }));
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.answer) setResponse((previous) => previous === answer ? { ...answer, extra: data.answer } : previous);
     } catch {
-      setError(true);
-    } finally {
-      setPending(false);
+      // The on-device answer remains available offline.
     }
   }
   return (
@@ -53,21 +51,27 @@ function Ask({ outcome }) {
       <div className="ask-top">
         <div className="ask-title">
           <span className="ask-icon"><Sparkles size={23} /></span>
-          <div><h2>Ask BudgetBrain</h2><p>AI sees the scenario only. Your amounts stay here.</p></div>
+          <div><h2>Ask BudgetBrain</h2><p>On-device AI · Your amounts stay in this browser.</p></div>
         </div>
         <div className="questions">
           {Object.entries(questions).map(([key, text]) => (
-            <button type="button" key={key} onClick={() => ask(key)} disabled={pending}
-              aria-pressed={key === current}>{text}<ArrowUpRight size={15} /></button>
+            <button type="button" key={key} onClick={() => ask(text)}
+              aria-pressed={key === response?.intent}>{text}<ArrowUpRight size={15} /></button>
           ))}
         </div>
       </div>
+      <form className="ask-form" onSubmit={(event) => { event.preventDefault(); ask(input); }}>
+        <input aria-label="Ask a budget question" placeholder="What if the phone cost $520?" maxLength={160} autoComplete="off"
+          value={input} onChange={(event) => setInput(event.target.value)} />
+        <button type="submit" disabled={!input.trim()} aria-label="Ask question"><Send size={17} /></button>
+      </form>
       <div aria-live="polite">
-        {current && <div ref={reply} className="reply">
-          {pending ? <p>Thinking through the timing…</p> : error
-            ? <p>AI is unavailable right now. Your calculation still works. <button type="button" onClick={() => ask(current)}>Retry</button></p>
-            : <><p>{answers[current]}</p><small>AI explanation · May contain mistakes</small></>}
-          {!pending && <button className="close" aria-label="Close explanation" onClick={() => setCurrent(null)}><X size={17}/></button>}
+        {response && <div ref={reply} className="reply">
+          <p>{response.text}</p>
+          {response.change && <button className="apply" onClick={() => change(response.change.name, String(response.change.value))}>{response.change.label}</button>}
+          {response.extra && <p>AI suggestion · {response.extra}</p>}
+          <small>AI identifies the question. BudgetBrain calculates the figures.</small>
+          <button className="close" aria-label="Close answer" onClick={() => setResponse(null)}><X size={17}/></button>
         </div>}
       </div>
     </section>
@@ -135,7 +139,7 @@ function Preview() {
       <main>
         <div className="intro">
           <div><h1>Can I afford this phone?</h1>
-            <p>Try a different price or edit the sample amounts. See what’s left after rent.</p></div>
+            <p>Change the phone price or edit the sample budget to see what’s left after rent.</p></div>
           <div className="payday"><CalendarDays size={17}/> Payday in 5 days</div>
         </div>
         <div className="panels">
@@ -162,7 +166,7 @@ function Preview() {
           </section>
           <Verdict result={result} price={price} balance={balance} rent={rent} />
         </div>
-        {result && <Ask key={result.outcome} outcome={result.outcome} />}
+        {result && <Ask key={[balance, rent, price].join('/')} outcome={result.outcome} plan={{ balance, rent, price }} change={change} />}
         <footer><span>Fictional example · All amounts in AUD</span><span>Budgeting estimate only. No card or bank connection.</span></footer>
       </main>
     </>

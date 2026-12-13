@@ -2,11 +2,13 @@
 
 BudgetBrain estimates how much you can spend before payday. Enter a current balance, a pay schedule and upcoming bills, then check a purchase against the dates money is due. The app works with manual records and fictional bank scenarios without external service credentials.
 
-## Interactive phone demo
+## [Try the interactive phone demo](https://budgetbrain-robin.vercel.app/)
 
 The public demo uses the [same forecast](server/services/forecast.js) and [purchase check](server/services/purchase.js) as the signed-in app. Try a $650 phone with a $900 balance and $300 rent due tomorrow. That leaves $250 towards rent, a $50 shortfall. Change the price to $500 to see $100 left. It models a hypothetical purchase and has no connection to card authorisation.
 
-Use the repository root for this standalone Vercel deployment. Run `npm ci` and `npm --prefix client ci`, then `npm run build:preview`. The demo has no sign-in, persistence or bank connection. It keeps sample amounts in the browser. Selecting a question sends a fixed scenario code and question ID to [the demo function](api/explain.js). It calls NVIDIA Nemotron through Vercel AI Gateway using the deployment’s OIDC identity. Explanations are cached by scenario and question. Disable AI with `AI_FEATURES_ENABLED=false`. The calculation still works if AI is unavailable.
+Use the repository root for this standalone Vercel deployment. Run `npm ci` and `npm --prefix client ci`, then `npm run build:preview`. The demo has no sign-in, persistence or bank connection. It keeps sample amounts in the browser. The [on-device model](client/demo/intent.js) classifies short English questions. The [answer code](client/demo/assistant.js) computes figures and explains them using templates. Try “What if the phone cost $520?” and apply the result to the calculator. Questions about prices, rent and balances support one new whole-dollar total at a time. The model can misunderstand unusual phrasing.
+
+Cloud generation is off by default. To add optional text suggestions, first verify access to Vercel AI Gateway and the configured model, then set `VITE_DEMO_GATEWAY_ENABLED=true` at build time and runtime. The [demo function](api/explain.js) can send a fixed scenario code and question ID as an English prompt to NVIDIA Nemotron through Vercel AI Gateway using deployment OIDC. It caches explanations by scenario and question. Typed text and amounts stay on the device. Set `AI_FEATURES_ENABLED=false` to disable the cloud function. The local answers work independently.
 
 The separate signed-in app uses PostgreSQL and optional Groq explanations. A signed-in user who enables AI can ask for an explanation of a purchase. The server rechecks the calculation and sends the price and summary figures without the description or merchant.
 
@@ -80,6 +82,7 @@ npm run db:deploy
 npm run db:seed
 npm test
 npm run test:integration
+NODE_ENV=production npm run build:preview
 NODE_ENV=production VITE_API_URL='' npm run build
 npm run test:e2e
 ```

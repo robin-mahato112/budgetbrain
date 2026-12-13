@@ -16,6 +16,10 @@ export default defineConfig({
   },
   webServer: [
     {
+      command: 'npm run preview -- --outDir dist-preview --host 127.0.0.1 --port 5181 --strictPort',
+      url: 'http://127.0.0.1:5181', reuseExistingServer: false,
+    },
+    {
       command: 'npm --prefix ../server start', url: 'http://127.0.0.1:5000/health', reuseExistingServer: false,
       env: {
         PORT: '5000', CLIENT_URL: 'http://127.0.0.1:5173', GROQ_API_KEY: '', SENTRY_DSN: '',

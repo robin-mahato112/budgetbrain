@@ -43,7 +43,7 @@ const completion = (content = answer) => Response.json({
 
 async function fixture(t, provider = () => completion()) {
   const original = process.env;
-  process.env = { ...original, VERCEL_OIDC_TOKEN: token, AI_FEATURES_ENABLED: 'true' };
+  process.env = { ...original, VERCEL_OIDC_TOKEN: token, VITE_DEMO_GATEWAY_ENABLED: 'true', AI_FEATURES_ENABLED: 'true' };
   delete process.env.VERCEL_OIDC_TOKEN_FILE;
   t.after(() => { process.env = original; });
   const fetch = t.mock.method(globalThis, 'fetch', provider);

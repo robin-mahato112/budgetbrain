@@ -53,7 +53,7 @@ export default async function explain(req, res) {
   if (params.size !== 2 || !Object.hasOwn(outcomes, outcome) || !Object.hasOwn(questions, question)) {
     return res.status(400).json({ error: 'Choose a demo question and result.' });
   }
-  if (process.env.AI_FEATURES_ENABLED === 'false') return res.status(503).json({ error: 'AI is disabled.' });
+  if (process.env.VITE_DEMO_GATEWAY_ENABLED !== 'true' || process.env.AI_FEATURES_ENABLED === 'false') return res.status(503).json({ error: 'AI is disabled.' });
   const key = outcome + '/' + question;
   let entry = cache.get(key);
   if (!entry || entry.expires < Date.now()) {
