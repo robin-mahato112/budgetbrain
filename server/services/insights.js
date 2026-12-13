@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { buildMonthlyInsights } from './financialContextService.js';
 import { addDays, asDay, localDate, occurrence, startOfDay } from './calendar.js';
 import { transactionDay } from './forecast.js';
+import { publicTarget } from './targets.js';
 import { preferencesFor } from './preferences.js';
 
 function publicPlan(row) {
@@ -32,11 +33,13 @@ export async function loadInsights(user) {
   const previousMonth = occurrence(month, 'monthly', -1);
   const ordered = { where, orderBy: [{ date: 'asc' }, { id: 'asc' }] };
   const state = await prisma.$transaction(async (tx) => {
-    const [saved, bank, planned, work, debts, goals] = await Promise.all([
+    const targets = { where, orderBy: { createdAt: 'asc' } };
+    const [saved, bank, planned, work, debts, goals, budgets] = await Promise.all([
       tx.plan.findUnique({ where }),
       tx.bankLink.findUnique({ where, select: { balance: true, syncedAt: true, accountId: true } }),
       tx.schedule.findMany(ordered), tx.shift.findMany(ordered),
-      tx.debt.findMany({ where }), tx.savingsGoal.findMany({ where }),
+      tx.debt.findMany(targets), tx.savingsGoal.findMany(targets),
+      tx.budget.findMany({ ...targets, where: { ...where, month: new Date(month) } }),
     ]);
     const since = [addDays(today, -102), ...[saved?.balanceAt, bank?.syncedAt].filter(Boolean)
       .map((date) => addDays(localDate(date, timezone), -1))].sort()[0];
@@ -47,7 +50,7 @@ export async function loadInsights(user) {
       ] },
       orderBy: [{ occurredAt: 'desc' }, { id: 'asc' }],
     });
-    return { saved, bank, planned, work, debts, goals, history };
+    return { saved, bank, planned, work, debts, goals, budgets, history };
   }, { isolationLevel: 'RepeatableRead' });
 
   const { bank, saved } = state;
@@ -58,6 +61,9 @@ export async function loadInsights(user) {
   if (linked && plan) Object.assign(plan, { balance: linkedBalance, balanceAt: bank.syncedAt });
   const schedules = demo ? [] : state.planned.map(publicItem);
   const shifts = demo ? [] : state.work.map(publicItem);
+  const budgets = demo ? [] : state.budgets.map(publicTarget);
+  const goals = demo ? [] : state.goals.map(publicTarget);
+  const debts = demo ? [] : state.debts.map(publicTarget);
   const history = demo ? state.history.filter((row) =>
     row.source === 'demo_bank' || row.source === 'demo_balance' || row.createdAt > demo.createdAt) : state.history;
   const current = [], previousTransactions = [];
@@ -71,11 +77,11 @@ export async function loadInsights(user) {
   const options = {
     plan: plan ?? (linked ? { balance: linkedBalance, balanceAt: bank.syncedAt } : null),
     schedules, shifts, preferences, history, previousTransactions, now,
-    debts: demo ? [] : state.debts, goals: demo ? [] : state.goals,
+    debts, goals,
   };
   const result = buildMonthlyInsights(current, options);
   return {
     ...result, plan, schedules, shifts, linkedBalance, linkedAt: linked ? bank.syncedAt : null,
-    preferences, transactionCount: current.length,
+    preferences, transactionCount: current.length, budgets, goals, debts,
   };
 }

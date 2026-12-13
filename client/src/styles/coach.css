@@ -1,0 +1,66 @@
+.local-coach {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(16rem, 1fr);
+  align-items: start;
+  gap: 1rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.local-coach .card { padding: clamp(1rem, 2.2vw, 1.6rem); display: grid; gap: 1rem; min-width: 0; }
+.local-coach .card > *, .local-coach .input { min-width: 0; }
+.local-coach h2, .local-coach form, .local-coach .coach-note { display: flex; gap: .6rem; align-items: center; }
+.local-coach h2 { font: 800 1.06rem var(--font-display); letter-spacing: -.025em; }
+.local-coach h2 svg, .local-coach .coach-note svg { color: var(--primary); }
+.local-coach .input { font-size: 1rem; }
+.local-coach form .button { min-height: 46px; flex: none; white-space: nowrap; }
+.local-coach .coach-prompts { display: flex; flex-wrap: wrap; gap: .45rem; }
+.local-coach .coach-prompts button {
+  background: var(--surface-subtle);
+  color: var(--text);
+  padding: .55rem .8rem;
+  border: 1px solid var(--border);
+  border-radius: 2rem;
+  font-weight: 650;
+  font-size: .8rem;
+}
+.local-coach .coach-prompts button:hover, .local-coach .coach-prompts button[aria-pressed=true] {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+.local-coach .coach-response {
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  padding: clamp(1rem, 2vw, 1.4rem);
+}
+.local-coach .coach-response [role=status] > span { font-size: .82rem; font-weight: 700; }
+.local-coach .coach-response h3 {
+  font: 800 clamp(1.35rem, 2.3vw, 2rem)/1.25 var(--font-display);
+  letter-spacing: -.04em;
+  color: var(--primary);
+  margin: .35rem 0 .5rem;
+}
+.local-coach .coach-response--gap { background: var(--danger-soft); }
+.local-coach .coach-response--gap h3 { color: var(--danger); }
+.local-coach .coach-response p { font-size: .94rem; line-height: 1.55; }
+.local-coach .coach-response .field { margin-top: .9rem; }
+.local-coach .coach-response .field__label { color: var(--text); }
+.local-coach .coach-basis p, .local-coach .coach-note { color: var(--muted); font-size: .82rem; line-height: 1.55; }
+.local-coach dl div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .4rem;
+  padding: .62rem 0;
+  border-top: 1px solid var(--border);
+  font-size: .88rem;
+}
+.local-coach dd { font-weight: 750; }
+@media (max-width: 1000px) {
+  .local-coach { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 500px) {
+  .local-coach form .button span { display: none; }
+  .local-coach .coach-prompts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .local-coach .coach-prompts button { min-height: 42px; border-radius: var(--radius-sm); padding: .5rem; }
+}

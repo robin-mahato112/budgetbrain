@@ -1,4 +1,4 @@
-import { cleanCategory } from './transactionImportService.js';
+import { cleanCategory } from './csv.js';
 import { buildForecast, cents } from './forecast.js';
 import { estimatePace } from './pace.js';
 import { runwayAlert } from './runway.js';
@@ -204,7 +204,7 @@ function detectMoneyLeaks(expenseItems, previousTransactions, byCategory) {
 }
 
 function buildDebtPressure({ debts, monthlyIncome, debtRepayments }) {
-  const highestInterest = [...debts].sort((a, b) => number(b.annualRate) - number(a.annualRate))[0] || null;
+  const highestInterest = debts.filter(d => number(d.balance) > 0).sort((a, b) => number(b.annualRate) - number(a.annualRate))[0] || null;
   const debtRatio = monthlyIncome > 0 ? Number(((debtRepayments / monthlyIncome) * 100).toFixed(1)) : 0;
   return {
     totalDebt: sumAmounts(debts, 'balance'),

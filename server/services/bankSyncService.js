@@ -3,6 +3,8 @@ import { withBankLock } from './bankLock.js';
 import { prisma } from '../lib/prisma.js';
 import {
   connectDemoBank,
+  demoRows,
+  demoSyncResult,
   disconnectDemoBank,
   getDemoBalances,
   getDemoTransactions,
@@ -57,19 +59,7 @@ async function syncScenario(userId, connection) {
   const balance = balances[0]?.balance || 0;
   const syncedAt = new Date();
 
-  const data = [
-    {
-      userId,
-      merchant: 'Demo bank balance',
-      description: `Demo ${connection.label} balance snapshot. Balance: ${balance}. Next payday: ${connection.nextPayday}.`,
-      category: 'Balance Snapshot',
-      amount: balance,
-      type: 'SAVING',
-      occurredAt: syncedAt,
-      source: 'demo_balance',
-    },
-    ...transactions.map((transaction) => ({ ...transaction, userId, source: 'demo_bank' })),
-  ];
+  const data = demoRows(connection, balance, transactions, syncedAt).map((row) => ({ ...row, userId }));
 
   await withBankLock(userId, async (tx) => {
     if (await tx.bankLink.findUnique({ where: { userId }, select: { userId: true } })) {
@@ -79,15 +69,5 @@ async function syncScenario(userId, connection) {
     await tx.transaction.createMany({ data });
   });
 
-  return {
-    connected: true,
-    scenario: connection.scenario,
-    scenarioLabel: connection.label,
-    balance,
-    nextPayday: connection.nextPayday,
-    lastSyncedAt: syncedAt,
-    confidenceLevel: 'High',
-    disclaimer: connection.disclaimer,
-    message: 'Demo bank connected successfully. Transactions and balance synced.',
-  };
+  return demoSyncResult(connection, balance, syncedAt);
 }

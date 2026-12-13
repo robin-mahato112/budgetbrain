@@ -15,6 +15,7 @@ const prismaMock = vi.hoisted(() => ({
   chat: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
   message: { createMany: vi.fn() },
   aiUsage: { findMany: vi.fn() },
+  budget: { findMany: vi.fn().mockResolvedValue([]) },
   debt: { findMany: vi.fn() },
   savingsGoal: { findMany: vi.fn() },
   $transaction: vi.fn(),

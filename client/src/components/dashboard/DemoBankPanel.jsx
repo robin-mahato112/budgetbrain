@@ -1,11 +1,33 @@
 import { Landmark, RefreshCw, Unplug } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../hooks/useAuth';
 import { useFinance } from '../../hooks/useFinance';
 import { budgetService } from '../../services/budgetService';
 import Button from '../common/Button';
 import Card from '../common/Card';
 
 export default function DemoBankPanel() {
+  return import.meta.env.VITE_BROWSER_APP === 'true' ? <BrowserBankPanel /> : <ScenarioPanel />;
+}
+
+function BrowserBankPanel() {
+  const { user } = useAuth();
+  if (user?._id !== 'private') return <ScenarioPanel />;
+  return (
+    <Card className="demo-bank-card">
+      <h2>Manage your balance</h2>
+      <p>Live bank connections are unavailable. Switch to the sample budget to try fictional bank scenarios.</p>
+      <p>
+        <Link className="text-link" to="/payday-setup">Update your balance</Link>
+        {' · '}
+        <Link className="text-link" to="/transactions">Import a CSV</Link>
+      </p>
+    </Card>
+  );
+}
+
+function ScenarioPanel() {
   const { insights, connectDemoBank, disconnectDemoBank } = useFinance();
   const [scenarios, setScenarios] = useState([]);
   const [selection, setSelection] = useState('');
@@ -61,7 +83,9 @@ export default function DemoBankPanel() {
         </div>
         <Landmark size={20} />
       </div>
-      <p>This is demo bank data for portfolio/testing only. No real bank account is connected.</p>
+      <p>{import.meta.env.VITE_BROWSER_APP === 'true'
+        ? 'These fictional bank scenarios run in your browser. No real bank account is connected.'
+        : 'This is demo bank data for portfolio/testing only. No real bank account is connected.'}</p>
       <p>Earlier entries are hidden during the demo. Anything you add or import stays in your ledger after you disconnect.</p>
       <div className="demo-bank-controls">
         <label>

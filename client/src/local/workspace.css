@@ -1,0 +1,57 @@
+.device-screen { min-height:100dvh; display:grid; place-items:center; background:var(--bg); padding:1rem; }
+.device-card { width:min(100%, 460px); min-width:0; display:grid; gap:1rem; padding:clamp(1.25rem, 4vw, 2.15rem); }
+.device-card .device-brand { display:flex; gap:.65rem; align-items:center; color:var(--primary); font:800 1.3rem var(--font-display); letter-spacing:-.04em; }
+.device-card h1 { font:800 1.8rem/1.15 var(--font-display); letter-spacing:-.045em; }
+.device-card p { font-size:.9rem; color:var(--muted); }
+.device-card .device-note { display:flex; align-items:flex-start; gap:.55rem; padding:1rem; font-size:.82rem; color:var(--primary); background:var(--primary-soft); border-radius:.85rem; }
+.device-card form, .device-card input { min-width:0; width:100%; }
+.device-card .text-link { border:0; background:none; padding:.5rem 0; justify-self:center; }
+.device-card .form-error { color:var(--danger); }
+.device-settings { max-width:720px; display:grid; gap:1rem; }
+.device-settings .status-message { position:sticky; top:82px; background:var(--surface); z-index:2; }
+.device-settings summary { cursor:pointer; color:var(--danger); font-weight:700; }
+.device-settings details[open] summary { margin-bottom:1rem; }
+.device-switch { color:var(--primary); background:var(--primary-soft); border-color:transparent; white-space:nowrap; }
+.profile-menu__panel { overflow-wrap:anywhere; }
+.profile-menu > button span { max-width:12rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media(max-width:400px) {
+  .top-navbar .profile-button { padding:0 .5rem; }
+  .top-navbar .device-switch svg { display:none; }
+  .top-navbar__actions { gap:5px; }
+}
+.sample-notice { color:var(--primary); background:var(--primary-soft); border-radius:10px; padding:.65rem .85rem; margin:0 auto 1rem; font-size:.82rem; font-weight:600; }
+.device-dock { display:none; }
+.device-shortcuts { display:flex; gap:.55rem; }
+.device-shortcuts a { display:flex; align-items:center; gap:.45rem; white-space:nowrap; padding:.7rem 1rem; font-size:.84rem; font-weight:700; border-radius:12px; color:var(--primary); background:var(--primary-soft); }
+.device-shortcuts a:last-child { background:var(--primary); color:var(--surface); }
+.device-shortcuts a:hover, .scenario-shift:hover { filter:brightness(.95); }
+.scenario-shift { display:grid; justify-items:start; gap:.3rem; padding:.9rem 1rem; border:1px solid var(--border); border-radius:14px; background:var(--surface-subtle); color:var(--text); font-size:.87rem; text-align:left; }
+.scenario-shift strong { font-size:.95rem; color:var(--primary); }
+.scenario-shift[aria-pressed=true] { border-color:var(--primary); background:var(--primary-soft); }
+.purchase-context strong { font-size:1.05rem; }
+.purchase-context p:last-child { margin:.8rem 0 .15rem; font-weight:700; }
+.page-header h1, .scenario-shift { overflow-wrap:anywhere; }
+.device-dock ~ .app-main .runway-result { background:linear-gradient(120deg,#103b32,#15614e); color:#e0f7de; gap:.5rem; padding:1.35rem; }
+.device-dock ~ .app-main .runway-result--gap { background:linear-gradient(120deg,#492836,#763635); color:#ffe0c1; }
+.device-dock ~ .app-main .runway-result strong { color:white; font-size:clamp(1.65rem,2.5vw,2.35rem); letter-spacing:-.05em; }
+.device-dock ~ .app-main .runway-result p { color:inherit; }
+.device-dock ~ .app-main .runway-bars i { border-radius:7px 7px 3px 3px; }
+.device-dock ~ .app-main .page-header { align-items:center; }
+@media (max-width:1050px) {
+  .device-shortcuts { display:none; }
+}
+@media (max-width:820px) {
+  .device-dock { display:flex; justify-content:space-around; position:fixed; bottom:0; width:100%; background:var(--surface); border-top:1px solid var(--border); z-index:81; padding:.4rem .3rem calc(.4rem + env(safe-area-inset-bottom)); }
+  .device-dock a { display:grid; flex:1; gap:4px; justify-items:center; align-items:center; font-weight:650; font-size:.67rem; color:var(--muted); padding:.35rem 0; border-radius:10px; }
+  .device-dock .active { color:var(--primary); background:var(--primary-soft); }
+  .device-dock ~ .app-main { padding-bottom:calc(75px + env(safe-area-inset-bottom)); }
+  .device-dock ~ .app-main :is(input,select,summary,button) { scroll-margin:86px 0; }
+  .device-dock ~ .app-main .page-header { margin-bottom:1rem; }
+  .device-dock ~ .app-main .runway-result { padding:1rem; }
+  .device-dock ~ .app-main .input { font-size:16px; }
+  .device-dock ~ .app-main .plan-card p { font-size:.86rem; }
+}
+@media (max-width:365px) {
+  .device-dock ~ .app-main .top-navbar { padding-inline:3.7rem .55rem; }
+  .device-dock ~ .app-main .profile-button { font-size:.68rem; padding:0 .45rem; }
+}

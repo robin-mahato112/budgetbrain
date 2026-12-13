@@ -1,3 +1,4 @@
+import AppLink from '../common/AppLink';
 import { useEffect, useState } from 'react';
 import { FileUp, Save, Trash2 } from 'lucide-react';
 import { budgetService } from '../../services/budgetService';
@@ -7,14 +8,16 @@ import Card from '../common/Card';
 import '../../styles/smart-entry.css';
 
 const kinds = ['receipt', 'payslip', 'bill', 'invoice', 'screenshot'];
+const browserApp = import.meta.env.VITE_BROWSER_APP === 'true';
 const label = (value) => value.charAt(0).toUpperCase() + value.slice(1);
-const errorMessage = (error) => error.response?.data?.message || 'Could not reach BudgetBrain. Please try again.';
+const errorMessage = (error) => error.response?.data?.message || (browserApp && error.message) || 'Could not reach BudgetBrain. Please try again.';
 
 export default function SmartEntryPanel({ initialKind = 'receipt' }) {
   const { refreshTransactions, insights } = useFinance();
   const payslipOnly = initialKind === 'payslip';
   const [kind, setKind] = useState(initialKind);
   const [file, setFile] = useState(null);
+  const [documentText, setDocumentText] = useState('');
   const [text, setText] = useState('');
   const [pending, setPending] = useState([]);
   const [draft, setDraft] = useState(null);
@@ -45,6 +48,7 @@ export default function SmartEntryPanel({ initialKind = 'receipt' }) {
     setPending((items) => items.filter((item) => item.id !== draft.id));
     setDraft(null);
     setText('');
+    setDocumentText('');
     setFile(null);
   };
 
@@ -62,23 +66,26 @@ export default function SmartEntryPanel({ initialKind = 'receipt' }) {
 
   const discard = () => act(async () => {
     try { await budgetService.deleteDocument(draft.id); }
-    catch (err) { if (err.response?.status !== 404) throw err; }
+    catch (err) { if (err.response?.status !== 404 && err.statusCode !== 404) throw err; }
     close();
     setStatus('Preview discarded.');
   });
 
   const previews = pending.filter((item) => !payslipOnly || item.kind === 'payslip');
   const isSchedule = draft?.extractedData.paymentStatus === 'due';
+  const manual = browserApp && file && !(file.type === 'text/plain' || (!file.type && /\.txt$/i.test(file.name)));
   return (
     <Card className="smart-entry-card">
       <div className="card-heading">
         <div>
           <span className="card-heading__eyebrow">Smart Add</span>
-          <h2>{payslipOnly ? 'Upload payslip' : 'Update your payday guardrail'}</h2>
+          <h2>{payslipOnly ? (browserApp ? 'Add a payslip' : 'Upload payslip') : 'Update your payday guardrail'}</h2>
         </div>
       </div>
       {insights?.demoBank?.connected && <p className="data-warning">
-        Demo mode is on. Anything you save here stays in your personal ledger after you disconnect the demo.
+        {browserApp
+          ? 'The demo bank is active. Entries stay in the sample until you reload or leave it.'
+          : 'Demo mode is on. Anything you save here stays in your personal ledger after you disconnect the demo.'}
         Disconnect first to schedule bills.
       </p>}
       {!draft && (
@@ -86,21 +93,40 @@ export default function SmartEntryPanel({ initialKind = 'receipt' }) {
           <div className={'smart-entry-options' + (payslipOnly ? ' smart-entry-single' : '')}>
             <form onSubmit={(event) => {
               event.preventDefault();
-              if (file) act(async () => setDraft(await budgetService.uploadDocument({ file, kind })));
+              const source = browserApp && documentText.trim()
+                ? new File([documentText], 'Pasted ' + kind + '.txt', { type: 'text/plain' }) : file;
+              if (source) act(async () => setDraft(await budgetService.uploadDocument({ file: source, kind })));
             }}>
               {!payslipOnly && <label>Document type
                 <select value={kind} onChange={(event) => setKind(event.target.value)} disabled={busy}>
                   {kinds.map((value) => <option key={value} value={value}>{label(value)}</option>)}
                 </select>
               </label>}
-              <label className="file-drop file-drop--compact">
-                <FileUp size={20} />
-                <strong>{file?.name || 'Choose a PNG, JPEG, PDF or text file'}</strong>
-                <input type="file" accept=".png,.jpg,.jpeg,.pdf,.txt" disabled={busy}
-                  onChange={(event) => setFile(event.target.files?.[0] || null)} />
-              </label>
-              <small>Processed on this server. We check the first three PDF text pages or the first scanned page. Preview fields expire in 24 hours.</small>
-              <Button type="submit" size="small" disabled={busy || !file}>{payslipOnly ? 'Preview payslip' : 'Detect details'}</Button>
+              {browserApp && !file && (
+                <label>Paste document text
+                  <textarea value={documentText} disabled={busy} maxLength={131072}
+                    placeholder={'Copy the text from your ' + kind + ' here.'}
+                    onChange={(event) => setDocumentText(event.target.value)} />
+                </label>
+              )}
+              {!documentText.trim() && (
+                <label className="file-drop file-drop--compact">
+                  <FileUp size={20} />
+                  <strong>{file?.name || 'Choose a PNG, JPEG, PDF or text file'}</strong>
+                  <input type="file" accept=".png,.jpg,.jpeg,.pdf,.txt" disabled={busy}
+                    onChange={(event) => {
+                      setFile(event.target.files?.[0] || null);
+                      if (browserApp) event.target.value = '';
+                    }} />
+                </label>
+              )}
+              {browserApp && file && <button className="text-link" type="button" disabled={busy} onClick={() => setFile(null)}>Clear file</button>}
+              <small>{browserApp
+                ? 'Paste text or choose a .txt file up to 128 KB for suggestions. Photos and PDFs require manual entry. Files stay on your device. Resume previews for up to 24 hours.'
+                : 'Processed on this server. We check the first three PDF text pages or the first scanned page. Preview fields expire in 24 hours.'}</small>
+              <Button type="submit" size="small" disabled={busy || (!file && !documentText.trim())}>
+                {manual ? 'Enter details manually' : payslipOnly ? 'Preview payslip' : 'Detect details'}
+              </Button>
             </form>
             {!payslipOnly && (
               <div>
@@ -111,7 +137,7 @@ export default function SmartEntryPanel({ initialKind = 'receipt' }) {
                 <small>Preview first. Nothing is posted until you confirm.</small>
                 <Button type="button" size="small" variant="secondary" disabled={busy || !text.trim()}
                   onClick={() => act(async () => setDraft(await budgetService.quickAddPreview(text)))}>Preview sentence</Button>
-                <small>Import a bank CSV in <a href="/transactions">Transactions</a>.</small>
+                <small>Import a bank CSV in <AppLink href="/transactions">Transactions</AppLink>.</small>
               </div>
             )}
           </div>

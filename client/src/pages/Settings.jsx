@@ -1,3 +1,4 @@
+import DeviceSettings from '../local/DeviceSettings';
 import { Download, KeyRound, Landmark, LogOut, ShieldCheck, Sparkles, Trash2, UserCog } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -9,7 +10,8 @@ import { useAuth } from '../hooks/useAuth';
 import { useFinance } from '../hooks/useFinance';
 import { accountError, authService } from '../services/authService';
 
-const tabs = {
+const local = import.meta.env.VITE_BROWSER_APP === 'true';
+const tabs = local ? { account: 'Budget & backup', payday: 'Payday', notifications: 'Notifications', ai: 'AI & privacy' } : {
   account: 'Account', security: 'Security', payday: 'Payday', demo: 'Demo Bank',
   privacy: 'Data & Privacy', ai: 'AI Settings', notifications: 'Notifications',
 };
@@ -139,14 +141,15 @@ export default function Settings() {
   };
 
   return (
-    <PageContainer eyebrow="Account" title="Settings" description="Manage your account, payday defaults and privacy choices.">
+    <PageContainer eyebrow={local ? 'This browser' : 'Account'} title="Settings" description={local ? 'Your budget, payday defaults and reminders.' : 'Manage your account, payday defaults and privacy choices.'}>
       <div className="settings-tabs" role="tablist" aria-label="Settings sections">
         {Object.entries(tabs).map(([key, tab]) => (
           <button key={key} type="button" className={active === key ? 'settings-tabs__active' : ''} onClick={() => navigate({ hash: key }, { replace: true })} role="tab" aria-selected={active === key} disabled={busy}>{tab}</button>
         ))}
       </div>
 
-      {active === 'account' && (
+      {local && active === 'account' && <DeviceSettings/>}
+      {!local && active === 'account' && (
         <SettingsCard icon={UserCog} title="Account" text="Enter your current password when changing your email or password.">
           <div className="account-verification">
             {user.emailVerified ? <p>Email verified</p> : (
@@ -216,7 +219,12 @@ export default function Settings() {
         </SettingsCard>
       )}
 
-      {active === 'ai' && (
+      {local && active === 'ai' && <SettingsCard icon={Sparkles} title="On-device AI" text="BudgetBrain recognises short English questions on your device. It uses the forecast to calculate amounts and can miss unfamiliar phrasing.">
+        <p>Questions and budget figures stay in this browser. The spending forecast compares your recent daily average with weekday estimates when enough history is available.</p>
+        <Link className="text-link" to="/coach">Ask BudgetBrain</Link>
+        <Link className="text-link" to="/privacy">Privacy notice</Link>
+      </SettingsCard>}
+      {!local && active === 'ai' && (
         <SettingsCard icon={Sparkles} title="AI Settings" text="AI explanations are educational only. You can use the budgeting tools with AI turned off.">
           <form className="settings-form" onSubmit={savePrefs}>
             <label className="settings-toggle"><input type="checkbox" checked={Boolean(prefs.allowAiFinancialSummary)} onChange={pref('allowAiFinancialSummary')} /> Enable AI explanations</label>

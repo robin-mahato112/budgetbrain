@@ -18,7 +18,7 @@ test('a conditional shift warning becomes a concrete spending warning when the s
   const initial = forecast();
   assert.equal(initial.pace.daily, 30);
   assert.equal(warning(initial).id, 'runway-shift');
-  assert.match(warning(initial).message, /Lunch.*50\.00 short on 2026-12-17/);
+  assert.match(warning(initial).message, /Lunch.*50\.00 short on 2026-12-17.*reach .*80\.00 before payday/);
   const lost = forecast({ cancelled: true });
   assert.equal(warning(lost).id, 'runway-gap');
   assert.match(warning(lost).message, /30\.00 a day.*50\.00 short.*Rent.*80\.00/);

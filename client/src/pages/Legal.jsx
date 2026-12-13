@@ -16,18 +16,30 @@ const terms = [
   ['Managing data', 'You can export your records from Settings. Check that your copy opens before deleting data. Deleting an account removes the workspace and its associated records from the app.'],
 ];
 
+const devicePrivacy = [
+  ['Where your records live', 'This version keeps one encrypted personal budget in this browser. Its passphrase unlocks it here. No email, banking credentials or online account are needed. The sample budget is temporary and separate. The app saves your theme on this device.'],
+  ['Questions and uploads', 'The budget calculator, AI coach, CSV imports and document previews run on this device. The app does not send your records or questions to an AI provider. The hosting service receives ordinary page and asset requests. Never include bank logins, account numbers or identity documents.'],
+  ['Backups', 'You can download a passphrase-protected backup or delete this browser’s budget in Settings. Existing downloaded copies remain on your device. A forgotten passphrase cannot be reset. Anyone using an unlocked session can see its contents.'],
+];
+const deviceTerms = [
+  ['Using BudgetBrain', 'Use only records you are authorised to manage. Check imported amounts, dates and estimates before making decisions. The app does not make payments or move money.'],
+  ['Estimates', 'The coach can misunderstand a question. Your estimates depend on the information you enter. This tool cannot verify that a pay deposit or bill has cleared.'],
+  ['Local storage', 'Clearing site data, private browsing and device storage limits can remove a budget. Keep an encrypted backup and the passphrase used to create it.'],
+];
+
 export default function Legal() {
   const { pathname } = useLocation();
   const { user } = useAuth();
+  const local = import.meta.env.VITE_BROWSER_APP === 'true';
   const isPrivacy = pathname === '/privacy';
   return (
     <main className="legal-page">
       <article className="legal-card">
-        <Link className="back-link" to={user ? '/settings#privacy' : '/login'}>{user ? 'Back to settings' : 'Back to sign in'}</Link>
+        <Link className="back-link" to={user ? (local ? '/settings#ai' : '/settings#privacy') : '/login'}>{user ? 'Back to settings' : 'Back to sign in'}</Link>
         <p className="eyebrow">BudgetBrain</p>
         <h1>{isPrivacy ? 'Privacy notice' : 'Terms of use'}</h1>
         <p className="legal-warning">BudgetBrain is a budgeting aid. Verify your financial records before relying on an estimate.</p>
-        {(isPrivacy ? privacy : terms).map(([title, text]) => (
+        {(local ? (isPrivacy ? devicePrivacy : deviceTerms) : (isPrivacy ? privacy : terms)).map(([title, text]) => (
           <section key={title}><h2>{title}</h2><p>{text}</p></section>
         ))}
         <Link className="text-link" to={isPrivacy ? '/terms' : '/privacy'}>{isPrivacy ? 'Terms of use' : 'Privacy notice'}</Link>

@@ -72,19 +72,19 @@ const scenarios = {
   },
 };
 
-export function listDemoBankScenarios(timezone = 'Australia/Sydney') {
-  const nextPayday = addDays(localDate(new Date(), timezone), 5);
+export function listDemoBankScenarios(timezone = 'Australia/Sydney', now = new Date()) {
+  const nextPayday = addDays(localDate(now, timezone), 5);
   return Object.entries(scenarios).map(([id, scenario]) => ({
     id, label: scenario.label, balance: scenario.balance, nextPayday,
   }));
 }
 
-export async function connectDemoBank(scenarioId = 'freedom', timezone = 'Australia/Sydney') {
+// The server and the browser-only demo share the same fixtures and dates.
+export function demoScenario(scenarioId = 'freedom', timezone = 'Australia/Sydney', now = new Date()) {
   if (typeof scenarioId !== 'string' || !Object.hasOwn(scenarios, scenarioId)) {
     throw new AppError(400, 'UNKNOWN_SCENARIO', 'Select a valid demo scenario.');
   }
   const scenario = scenarios[scenarioId];
-  const now = new Date();
   return {
     ...scenario,
     scenario: scenarioId,
@@ -93,6 +93,39 @@ export async function connectDemoBank(scenarioId = 'freedom', timezone = 'Austra
     provider: 'mock-bank',
     connectedAt: now,
     disclaimer: 'This is demo bank data for portfolio/testing only. No real bank account is connected.',
+  };
+}
+
+export async function connectDemoBank(scenarioId, timezone) {
+  return demoScenario(scenarioId, timezone);
+}
+
+export function demoRows(connection, balance, transactions, syncedAt) {
+  return [
+    {
+      merchant: 'Demo bank balance',
+      description: `Demo ${connection.label} balance snapshot. Balance: ${balance}. Next payday: ${connection.nextPayday}.`,
+      category: 'Balance Snapshot',
+      amount: balance,
+      type: 'SAVING',
+      occurredAt: syncedAt,
+      source: 'demo_balance',
+    },
+    ...transactions.map((transaction) => ({ ...transaction, source: 'demo_bank' })),
+  ];
+}
+
+export function demoSyncResult(connection, balance, syncedAt) {
+  return {
+    connected: true,
+    scenario: connection.scenario,
+    scenarioLabel: connection.label,
+    balance,
+    nextPayday: connection.nextPayday,
+    lastSyncedAt: syncedAt,
+    confidenceLevel: 'High',
+    disclaimer: connection.disclaimer,
+    message: 'Demo bank connected successfully. Transactions and balance synced.',
   };
 }
 

@@ -9,7 +9,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:watch": "vitest",
-    "build:preview": "vite build demo --outDir ../dist-preview --emptyOutDir"
+    "build:preview": "vite build --mode browser --outDir dist-preview --emptyOutDir && vite build demo --base /try/ --outDir ../dist-preview/try --emptyOutDir"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",

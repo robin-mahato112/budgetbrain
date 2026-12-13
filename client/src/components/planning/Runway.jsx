@@ -1,3 +1,4 @@
+import AppLink from '../common/AppLink';
 import { useMemo, useState } from 'react';
 import { ArrowRight, RotateCcw } from 'lucide-react';
 import { projectRunway } from '../../../../server/services/runway.js';
@@ -155,7 +156,13 @@ function Scenario({ insights, baseline }) {
               {insights.pace.confidence === 'low' && ' Low confidence. Check the amount.'}
             </p>
           ) : <p>No pace estimate yet. Add daily extras beyond your scheduled costs.</p>}
-          {baseline.shifts.length > 0 && (
+          {import.meta.env.VITE_BROWSER_APP === 'true' && baseline.shifts.length === 1 ? (
+            <button className="scenario-shift" type="button" aria-pressed={!!skipShiftId}
+              onClick={() => update({ skipShiftId: skipShiftId ? '' : baseline.shifts[0].id })}>
+              <span>{skipShiftId ? 'Restore shift in preview' : 'What if I lose this shift?'}</span>
+              <strong>{baseline.shifts[0].name} · {skipShiftId ? '+' : '−'}{cash(baseline.shifts[0].amount)}</strong>
+            </button>
+          ) : baseline.shifts.length > 0 && (
             <label className="field">
               <span className="field__label">What if a shift falls through?</span>
               <select className="input" value={skipShiftId ?? ''} onChange={(event) => update({ skipShiftId: event.target.value })}>
@@ -173,7 +180,7 @@ function Scenario({ insights, baseline }) {
             </label>
           )}
           {plan && !plan.covered && <Recovery plan={plan} paused={test.pauseOptional} update={update} />}
-          <a className="text-link" href="/planner">{insights.demoBank?.connected ? 'View Planner' : 'Edit shifts in Planner'} <ArrowRight aria-hidden="true" size={14} /></a>
+          <AppLink className="text-link" href="/planner">{insights.demoBank?.connected ? 'View Planner' : 'Edit shifts in Planner'} <ArrowRight aria-hidden="true" size={14} /></AppLink>
         </div>
       </div>
     </Card>

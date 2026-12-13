@@ -274,7 +274,7 @@ export default function Payday({ hidden }) {
   return <div className="pd-app">
     <header><nav>
       <div className="brand"><img src={mark} alt="" width="38" height="38"/>BudgetBrain</div>
-      <div className="demo-tag">Interactive demo</div>
+      <a className="demo-tag" href="/">Full dashboard</a>
       <a href="#phone"><Smartphone size={16}/>Phone example</a>
       <button className="reset" onClick={reset}><RotateCcw size={15}/>Reset<span> demo</span></button>
     </nav></header>
@@ -296,7 +296,7 @@ export default function Payday({ hidden }) {
       {!result.covered && <Recovery {...props}/>}
       <Coach key={version} {...props}/>
       <Ledger {...props} estimate={estimate}/>
-      <footer><span>Fictional estimates only · No bank connection · Reset any time</span>
+      <footer><a href="/">Open the full dashboard</a><span>Fictional estimates only · No bank connection</span>
         <a href="https://github.com/robin-mahato112/budgetbrain" target="_blank" rel="noreferrer"><CodeXml size={17}/>View code<ArrowUpRight size={14}/></a></footer>
     </main>
   </div>;

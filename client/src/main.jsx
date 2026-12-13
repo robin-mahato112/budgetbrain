@@ -1,3 +1,4 @@
+import BrowserWorkspace from './local/BrowserWorkspace';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -8,12 +9,13 @@ import './styles/layout.css';
 import './styles/dashboard.css';
 import './styles/forms.css';
 
+const device = import.meta.env.VITE_BROWSER_APP === 'true';
+if (device && location.pathname === '/' && location.hash === '#phone') location.replace('/try/#phone');
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ThemeProvider>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      {device ? <BrowserWorkspace/> : <AuthProvider><App/></AuthProvider>}
     </ThemeProvider>
   </React.StrictMode>,
 );

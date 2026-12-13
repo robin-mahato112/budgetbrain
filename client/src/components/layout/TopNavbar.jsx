@@ -7,6 +7,9 @@ import { useFinance } from '../../hooks/useFinance';
 
 const titles = {
   '/': 'Dashboard',
+  '/targets': 'Goals & limits',
+  '/coach': 'AI coach',
+  '/smart-add': 'Smart Add',
   '/planner': 'Planner',
   '/connect-bank': 'Connect Bank',
   '/payday-setup': 'Payday Setup',
@@ -17,7 +20,7 @@ const titles = {
 };
 
 export default function TopNavbar() {
-  const { user, logout } = useAuth();
+  const { user, logout, local, sample } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { insights } = useFinance();
   const location = useLocation();
@@ -36,21 +39,23 @@ export default function TopNavbar() {
   const handleLogout = () => {
     setOpen(false);
     logout();
-    navigate('/login');
+    if (!local) navigate('/login');
   };
 
   return (
     <header className="top-navbar">
       <div className="top-navbar__heading">
         <span className="top-navbar__date">BudgetBrain</span>
-        <strong>{titles[location.pathname] || 'Payday Guardrail'}</strong>
+        <strong>{local && location.pathname === '/connect-bank' ? (user._id === 'private' ? 'Balance & imports' : 'Demo bank') : titles[location.pathname] || 'Payday Guardrail'}</strong>
       </div>
       <div className="top-navbar__actions">
-        <div className="sync-pill" aria-label="Sync status">
+        {local ? <button className="profile-button device-switch" onClick={handleLogout}>
+          <ShieldCheck size={16}/>{user._id === 'private' ? 'Lock budget' : 'My budget'}
+        </button> : <div className="sync-pill" aria-label="Sync status">
           <ShieldCheck size={16} />
           <span>{insights?.linkedBalance != null ? 'Bank connected' : insights?.demoBank?.connected ? 'Demo Bank Connected' : 'No bank data connected'}</span>
           <strong>{insights?.confidence?.level || 'Not Ready'}</strong>
-        </div>
+        </div>}
         {insights?.alerts?.length > 0 && (
           <Link to="/planner" className="profile-button" aria-label={insights.alerts.length + ' planning alerts'}>
             <Bell size={16} />{insights.alerts.length}
@@ -66,11 +71,18 @@ export default function TopNavbar() {
           </button>
           {open && (
             <div className="profile-menu__panel" role="menu">
+              {local ? <>
+                <Link to="/settings#account" onClick={() => setOpen(false)} role="menuitem">Budget &amp; backup</Link>
+                <Link to="/settings#notifications" onClick={() => setOpen(false)} role="menuitem">Notifications</Link>
+                <Link to="/privacy" onClick={() => setOpen(false)} role="menuitem">Privacy</Link>
+                {user._id === 'private' && <button type="button" onClick={sample} role="menuitem">Lock and view sample</button>}
+              </> : <>
               <Link to="/settings#account" onClick={() => setOpen(false)} role="menuitem"><Settings size={16} />Account settings</Link>
               <Link to="/settings#account" onClick={() => setOpen(false)} role="menuitem">Profile</Link>
               <Link to="/settings#security" onClick={() => setOpen(false)} role="menuitem">Security</Link>
               <Link to="/settings#privacy" onClick={() => setOpen(false)} role="menuitem">Privacy</Link>
               <button type="button" onClick={handleLogout} role="menuitem"><LogOut size={16} />Logout</button>
+              </>}
             </div>
           )}
         </div>

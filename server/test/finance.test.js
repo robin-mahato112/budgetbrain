@@ -15,6 +15,7 @@ const prismaMock = vi.hoisted(() => ({
   $transaction: vi.fn((fn) => fn(prismaMock)),
   $queryRaw: vi.fn(),
   savingsGoal: { findMany: vi.fn() },
+  budget: { findMany: vi.fn().mockResolvedValue([]) },
   debt: { findMany: vi.fn() },
 }));
 vi.mock('../lib/prisma.js', () => ({ prisma: prismaMock }));
@@ -43,8 +44,8 @@ describe('finance API', () => {
     prismaMock.transaction.deleteMany.mockReset();
     prismaMock.transaction.findFirst.mockReset();
     prismaMock.transactionGroup.mockReset();
-    prismaMock.savingsGoal.findMany.mockReset();
-    prismaMock.debt.findMany.mockReset();
+    prismaMock.savingsGoal.findMany.mockReset().mockResolvedValue([]);
+    prismaMock.debt.findMany.mockReset().mockResolvedValue([]);
   });
 
   it('returns a user-scoped finance summary', async () => {

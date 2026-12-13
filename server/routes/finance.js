@@ -5,6 +5,7 @@ import { listTransactions, createTransaction, deleteTransaction, updateTransacti
 import {
   confirmExtractedDocument, deleteDocumentPreview, listDocumentPreviews, quickAddPreview, uploadDocument,
 } from '../controllers/documentController.js';
+import { targetRoutes } from './targets.js';
 import { planningRoutes } from './planning.js';
 import { asyncHandler } from '../lib/errors.js';
 import protect from '../middleware/auth.js';
@@ -14,6 +15,7 @@ import { idParamsSchema, transactionCreateSchema } from '../validation/schemas.j
 const router = express.Router();
 router.use(protect);
 router.use(planningRoutes);
+router.use(targetRoutes);
 router.get('/summary', asyncHandler(getFinanceSummary));
 router.get('/insights', asyncHandler(getTransactionInsights));
 router.post('/affordability', asyncHandler(checkAffordability));

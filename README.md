@@ -1,43 +1,50 @@
 # BudgetBrain
 
-BudgetBrain estimates how much you can spend before payday. Enter a current balance, a pay schedule and upcoming bills, then check a purchase against the dates money is due. The app works with manual records and fictional bank scenarios without external service credentials.
+[Open BudgetBrain](https://budgetbrain-robin.vercel.app/) to see what you can spend today and whether you’ll have enough left on payday. A new browser opens an editable [fictional sample](client/src/local/state.js). Sample edits disappear when you leave the sample or reload.
 
-## [Will I make it to payday? Try the demo](https://budgetbrain-robin.vercel.app/)
+**Try losing a shift.** The sample has $540 in cash, $180 in confirmed pay and $440 in essentials. That leaves **$280 Safe to Spend**. Subtract a $40 subscription and five days of $30 extras and the payday forecast is **$90**. Choose **What if I lose this shift?** and it falls to **−$90**. Reducing extras to $12 a day closes the gap with no buffer. Dashboard previews leave saved records unchanged.
 
-The sample starts with $540, a confirmed $180 shift, $360 rent, $80 utilities, a $40 subscription and five days of $30 extras. The projected balance is $540 + $180 − $360 − $80 − $40 − 5 × $30 = $90. Cancel the shift and it becomes −$90. The first $60 gap occurs when utilities are due. The day's $30 extras make the gap $90.
+## Start your own budget
 
-- Try **Cancel shift**, then **Try $12/day**. With $60 left after scheduled costs, $60 ÷ 5 leaves $12 a day and no buffer. Alternatively, pause the $40 subscription and try $20 a day.
-- Change the hours, rate, payment date, payday, bills or purchase price. Inspect a chart point or open the daily breakdown. **Undo** reverses a change. **Reset** restores the fictional plan.
-- Ask “What if I work 3 hours?” or “Can I afford a $125 phone?” The [on-device model](client/demo/intent.js) classifies short English questions. The [coach](client/demo/coach.js) previews one change at a time using the same [calculation](server/services/runway.js) as the signed-in app. You choose whether to apply it. The classifier can misunderstand unusual wording.
-- The [original phone example](https://budgetbrain-robin.vercel.app/#phone) checks a $650 phone against $900 in cash and $300 in rent due tomorrow. It uses the [purchase check](server/services/purchase.js) and accepts whole-dollar amounts.
+1. Choose **My budget**, enter and repeat a passphrase of 12–256 characters, then choose **Create my budget**. A name is optional. No email or bank login is required.
+2. In **Payday Setup**, enter the current balance, next payday and expected pay. Add unpaid bills in **Protected Essentials**. Use **Planner** for shifts, including shorter hours, cancellation and restoration. Avoid counting the same pay twice.
+3. Open **Settings → Budget & backup → Download encrypted backup**. Keep a recent copy outside the browser and save the passphrase separately. **A forgotten passphrase cannot be recovered or reset.**
 
-The public demo runs on fictional data in memory, uses Sydney calendar dates and has no sign-in or bank connection. Typed questions and amounts stay in the browser. It cannot authorise, block or change any payment. To build this standalone Vercel deployment from the repository root, run `npm ci`, `npm --prefix client ci` and `npm run build:preview`.
+The [app](client/src/local/BrowserWorkspace.jsx) keeps one [encrypted personal budget](client/src/local/vault.js) per browser profile on this site. It locks on reload or after 15 minutes of inactivity. Use **Lock budget** when you step away. There is no automatic sync or cloud copy. Clearing site data or ending a private browsing session can erase the budget.
 
-Optional cloud generation for the phone example is off by default. To add optional text suggestions, first verify access to Vercel AI Gateway and the configured model, then set `VITE_DEMO_GATEWAY_ENABLED=true` at build time and runtime. The [demo function](api/explain.js) can send a fixed scenario code and question ID as an English prompt to NVIDIA Nemotron through Vercel AI Gateway using deployment OIDC. It caches explanations by scenario and question. Typed text and amounts stay on the device. Set `AI_FEATURES_ENABLED=false` to disable the cloud function. The local answers work independently.
+**To restore**, use a browser profile without a personal budget. Choose **My budget → Restore encrypted backup**, select the file and enter its original passphrase. Changing your passphrase leaves older backups unchanged.
 
-The separate signed-in app uses PostgreSQL and optional Groq explanations. A signed-in user who enables AI can ask for an explanation of a purchase. The server rechecks the calculation and sends the price and summary figures without the description or merchant.
+## Explore your plan
 
-## How the estimate works
+- **Safe to Spend** uses the [lowest projected balance](server/services/forecast.js) before payday. It reserves overdue and upcoming essentials, counts confirmed income when due and puts bills before same-day deposits. Mark a bill paid once it clears to replace the reserve with the actual expense.
+- **Will I make it to payday?** also includes optional costs and [estimated extras](server/services/pace.js) from up to 42 complete days of flexible spending. With little history, enter a daily amount. Inspect the [daily lows](server/services/runway.js), try a purchase or pause optional costs. The dashboard also summarises recorded monthly activity.
+- **AI coach** answers short English questions such as “What bills are due?” and “Can I afford $125?” An [on-device classifier](client/demo/intent.js) selects a [calculation](client/src/local/answers.js). Questions stay in the browser. Unfamiliar phrasing can be misread, so check the figures.
+- **Goals & limits** compares this month’s posted expenses with category limits. Update savings and debt balances manually. Editing a target leaves your balance and spending limit unchanged. Schedule repayments in Protected Essentials.
+- **Settings → Notifications** controls in-app alerts for upcoming bills, payday, low funds, shortfalls and stale data. Alerts refresh after edits and when a new day starts in your selected time zone, or when you return. There are no push notifications. Changing currency only updates display labels.
 
-1. Start from a dated balance and reconcile posted activity since that snapshot.
-2. Follow the cash balance in date order up to the day before payday. Reserve unpaid essentials, including overdue items. Count confirmed incoming payments only when they are due. On the same day, reserve costs first.
-3. Use the lowest projected balance as the spending limit. If it falls below zero, show the shortfall and when it starts. Divide the available cents by the actual days remaining and round down for the daily estimate.
+## Bring in records
 
-For example, a $900 balance and $300 in upcoming rent leave $600. Marking rent paid reduces the balance to $600 and releases the $300 reserve. The estimate stays at $600. Saving the payday schedule does not post a deposit.
+- **Transactions** supports manual entry, search, corrections and [CSV import](server/services/csv.js). Include `date,description,amount,type`, dates in `YYYY-MM-DD` format and types `income`, `expense` or `saving`. Each file accepts up to 500 data rows and 256 KiB. Reimports skip matching rows. Use a stable `transaction_id` where available and review overlapping statements.
+- **Smart Add** previews a short sentence, pasted text or a UTF-8 text file up to 128 KiB. In the [browser version](client/src/local/documents.js), images and PDFs require manual entry. Check the amount, date and direction before confirming. Pending previews expire after 24 hours.
 
-The [forecast engine](server/services/forecast.js) uses the account’s time zone. Dashboard, Mini Guard, the purchase checker and optional AI explanations share [one set of calculations](server/services/insights.js). The planner also includes optional expenses and shows estimated income separately over 7, 14 and 30 days. Estimates rely on the records you enter. Check them against your bank before making a decision.
+The public app processes records locally. Fictional bank scenarios are available in the sample. Check estimates against your bank records. BudgetBrain cannot verify that a payment cleared or move money.
 
-### Payday scenarios and in-app alerts
+## Build the public app
 
-Safe to Spend protects unpaid essentials. Its daily split divides that amount by the remaining days. The dashboard scenario also includes optional bills and daily extras. It charges the purchase now, reserves bills before same-day deposits, and deducts daily extras last. The limit for a purchase holds daily spending fixed. The flat daily limit holds the purchase fixed and checks every day, including lows before incoming payments. No payday deposit is counted early.
+Run these commands from the repository root with Node.js 24 and npm.
 
-[Spending estimates](server/services/pace.js) use up to 42 complete days of recorded flexible expenses. A weekday pattern is used only when it reduces mean absolute error on the last seven days by over 5% compared with the mean. With too little history, only scheduled costs are used until you enter a daily amount. Missing transactions can lower the estimate because days without recorded expenses count as zero within the observed period.
+```sh
+npm ci
+npm --prefix client ci
+npm run build:preview
+npm --prefix client run preview -- --outDir dist-preview --port 5181
+```
 
-A dashboard scenario never posts a transaction. To save a real schedule change, edit the paid hours or cancel and restore shifts in Planner. Enter the hourly amount you expect to receive if you want to plan with take-home pay. No tax is calculated. Only confirmed shifts paid before payday count. The planner keeps cancelled shifts for restoration and blocks marking them received while cancelled.
+Open [the local preview](http://localhost:5181/). [Vercel](vercel.json) serves `client/dist-preview`. The original [payday simulator](https://budgetbrain-robin.vercel.app/try/) and [phone example](https://budgetbrain-robin.vercel.app/try/#phone) remain separate fictional exercises. Only the phone example supports [optional AI Gateway text](api/explain.js). It is off by default. Enabling `VITE_DEMO_GATEWAY_ENABLED=true` at build time and runtime uses fixed scenario and question IDs. Typed questions and amounts stay on the device.
 
-Shortfalls and conditional shift warnings appear in the app according to the alert settings. They refresh after changes and when the account day advances while online. There are no background push notifications. Existing installations need `npm run db:deploy` to add the shift status field. Existing shifts remain active.
+## Run the separate PostgreSQL app
 
-## Run locally
+This build stores signed-in accounts and records in PostgreSQL through an Express API. Encrypted browser backups work only in the device app.
 
 Use Node.js 24, npm and PostgreSQL 17. Docker Compose can start just the database. For local document extraction, install Poppler utilities and Tesseract with English language data. The [API image](server/Dockerfile) includes both.
 
@@ -60,18 +67,11 @@ npm run server:dev
 
 In a second terminal run `npm run client:dev`. Open [BudgetBrain](http://localhost:5173) and check [API health](http://localhost:5000/health). Vite forwards local API requests to port 5000.
 
-**Local demo** — sign in as `demo@budgetbrain.local` with `DemoPassword123!`. The optional [seed](server/prisma/seed.js) resets that account and its sample records. Only run it on a disposable development or test database. Register a new account for an empty plan. Personal plans remain separate from demo scenarios. Personal entries added during a demo remain in the ledger after disconnecting.
+For the **local server demo**, sign in as `demo@budgetbrain.local` with `DemoPassword123!`. The optional [seed](server/prisma/seed.js) resets that account and its sample records. Only run it on a disposable development or test database. Register a new account for an empty plan. Personal plans remain separate from demo scenarios. Personal entries added during a demo remain in the ledger after disconnecting.
 
-## Using your data
+On the server, Smart Add extracts text from the first three PDF pages and can use OCR for images or the first scanned page. Preview fields expire after 24 hours. Settings supports record export, clearing data and account deletion. Existing installations need `npm run db:deploy` for shift cancellation. Existing shifts remain active.
 
-- **Payday Setup and Planner** support recurring pay, one-off income and shifts. A due deposit can be marked received. Avoid entering wages twice if a shift is part of a scheduled pay amount.
-- **Protected Essentials** tracks unpaid obligations. Use **Mark paid** to post a payment and advance a recurring due date. Reconcile your current balance if a bank statement already includes the payment.
-- **Transactions** supports search, correction, categories, deletion and CSV import. Use `date,description,amount,type` headers, ISO dates and types `income`, `expense` or `saving`. Include a stable `transaction_id` when available. Each import accepts up to 500 rows and 256 KiB. Repeating the same file skips prior imports. Review overlapping sources and identical purchases without IDs.
-- **Smart Add** accepts text, PNG, JPEG and PDF. Check the total, direction and date in the editable preview. Text extraction covers the first three PDF pages. Scanned PDF recognition covers the first page. The server retains preview fields for up to 24 hours and discards the file bytes. Unreadable fields require manual review.
-- **Settings** stores payday defaults, currency, time zone and in-app reminders. Currency changes formatting without converting balances. You can export your data, clear financial records, pending previews or chats, and delete your account.
-- **Existing installations** retain their ledger. Review historical duplicate imports and wrongly signed entries, correct them in Transactions, then set the balance and next payday. The migration makes no guesses about past payments.
-
-## Optional services
+### Optional server services
 
 Configure secrets only on the server. See the [environment template](server/.env.example).
 
@@ -85,7 +85,7 @@ Configure secrets only on the server. See the [environment template](server/.env
 
 ## Verify changes
 
-Run `npm test` for the server and client suites. For the full checks, use an empty disposable database and leave provider keys empty. The browser tests create synthetic accounts. The following commands assume Bash, installed OCR tools and ports 5000 and 5173 available.
+Run `npm test` for server, client and simulator tests. For the full checks, use an empty disposable database and leave provider keys empty. The browser tests create synthetic accounts. The following commands assume Bash, installed OCR tools and ports 5000, 5173 and 5181 available.
 
 ```sh
 export NODE_ENV=test DATABASE_URL=postgresql://localhost/budgetbrain_test
@@ -104,12 +104,12 @@ npm run test:e2e
 
 [Continuous integration](.github/workflows/ci.yml) runs the checks on a fresh PostgreSQL service, checks for schema drift and exercises the API container. Integration tests simulate Resend, Basiq and Groq. Verify actual provider configuration in a dedicated sandbox before inviting users.
 
-## Release
+## Release the PostgreSQL app
 
 Deploy the frontend from `client` with `npm ci && npm run build`, output directory `dist` and `VITE_API_URL` set to the API origin without `/api`. Enable SPA fallback for direct links. Set the API’s `CLIENT_URL` to the exact frontend origin.
 
 [Render](render.yaml) and [Railway](server/railway.toml) use `server` as the service root. Back up the database and test migrations in staging. The container builds without database credentials. Run `npm run db:deploy` once per release before starting the new version, via the configured pre-deploy step or a separate release job. Never seed production. Check `/health`, sign-in, a test plan and the displayed balances after rollout.
 
-## Project guides
+## Server project guides
 
 [Walkthrough](docs/USER_FLOW.md) · [Architecture](docs/ARCHITECTURE.md) · [Data model](docs/DATA_DESIGN.md) · [Request flows](docs/SSD.md) · [Screens](docs/MOCKUPS.md)

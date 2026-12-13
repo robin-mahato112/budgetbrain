@@ -1,3 +1,4 @@
+import AppLink from '../components/common/AppLink';
 import Card from '../components/common/Card';
 import PageContainer from '../components/layout/PageContainer';
 import { Breakdown, DemoNotice } from '../components/planning/PlanSummary';
@@ -21,7 +22,7 @@ export default function ProtectedEssentials() {
             <p>Next payday · {dateLabel(mode?.nextPayday)}</p>
             {mode?.status === 'setup' && <p className="mode-guidance">{mode.holdReason || 'Complete Payday Setup to calculate your available balance.'}</p>}
             <Breakdown mode={mode} open />
-            <a className="text-link" href="/planner">Open your financial calendar →</a>
+            <AppLink className="text-link" href="/planner">Open your financial calendar →</AppLink>
           </Card>
         </div>
       )}

@@ -15,7 +15,7 @@ const sources = {
   demo_bank: 'Demo bank', linked_bank: 'Linked bank', csv: 'CSV import', manual: 'Manual',
   ai_document: 'Document', receipt_upload: 'Receipt', payslip_upload: 'Payslip', bill_upload: 'Bill',
   screenshot_upload: 'Screenshot', invoice_upload: 'Invoice', quick_add: 'Quick Add',
-  schedule: 'Schedule', shift: 'Shift',
+  schedule: 'Schedule', shift: 'Shift', sample: 'Sample', document: 'Smart Add',
 };
 const categories = ['Housing', 'Groceries', 'Transport', 'Bills', 'Insurance', 'Debt', 'Subscriptions', 'Dining', 'Shopping', 'Health', 'Education', 'Other'];
 const needsReview = (item) => ['Uncategorised', 'Mixed / Needs Review', 'Needs Review'].includes(item.category);
@@ -240,7 +240,9 @@ export default function Transactions() {
     <PageContainer eyebrow="Transactions" title="Import and review transactions"
       description="Record money in or out, import a statement and correct entries that need review.">
       {insights?.demoBank?.connected && (
-        <p className="data-warning">Demo bank is active. Your earlier entries are hidden. Any entries you add or import here will stay in your personal ledger after disconnecting.</p>
+        <p className="data-warning">Demo bank is active. Your earlier entries are hidden. {import.meta.env.VITE_BROWSER_APP === 'true'
+          ? 'Edits and imports stay in this sample until you leave it or reload.'
+          : 'Any entries you add or import here will stay in your personal ledger after disconnecting.'}</p>
       )}
       <div className="transactions-layout ledger-layout">
         <CsvImport busy={busy} onImport={upload} />

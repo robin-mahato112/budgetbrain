@@ -1,3 +1,7 @@
+import { Link } from 'react-router-dom';
+import { Sparkles, Plus } from 'lucide-react';
+import { useContext } from 'react';
+import { AuthContext } from '../context/AuthContext';
 import MoneyModePanel from '../components/dashboard/MoneyModePanel';
 import Runway from '../components/planning/Runway';
 import InsightCards from '../components/dashboard/InsightCards';
@@ -11,15 +15,22 @@ import { useFinance } from '../hooks/useFinance';
 
 export default function Dashboard() {
   const { error } = useFinance();
+  const { local, user } = useContext(AuthContext) || {};
+  const sample = local && user?._id === 'sample';
   return (
     <PageContainer
-      eyebrow="Overview"
-      title="Your payday guardrail"
-      description="Bank balances show money in the account. BudgetBrain shows what is safe to spend before payday after essentials are protected."
+      eyebrow={local ? (sample ? 'BudgetBrain · Sample budget' : 'BudgetBrain · Saved on this device') : 'Overview'}
+      title={local ? (sample ? 'Your payday plan' : user.name) : 'Your payday guardrail'}
+      description={local ? sample ? 'Explore fictional figures here. Choose My budget to save your own.' : 'Your budget is saved in this browser. Download an encrypted backup in Settings.' : 'Check what is available after protecting essentials.'}
+      actions={local && <div className="device-shortcuts">
+        <Link to="/smart-add"><Plus size={16}/>Smart Add</Link>
+        <Link to="/coach"><Sparkles size={16}/>Ask AI</Link>
+      </div>}
     >
       {error && <p className="data-warning" role="status">{error}</p>}
+      {local && <Runway/>}
       <MoneyModePanel />
-      <Runway />
+      {!local && <Runway />}
       <MiniGuardPreview />
       <InsightCards />
       <InsightCharts />

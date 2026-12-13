@@ -9,7 +9,7 @@ test('phone demo answers typed questions locally and previews a price before app
     external.push(url.origin + url.pathname);
     return route.abort();
   });
-  await page.goto('http://127.0.0.1:5181/#phone');
+  await page.goto('http://127.0.0.1:5181/try/#phone');
   const result = page.getByRole('status');
   const question = page.getByLabel('Ask a budget question');
   const ask = name => page.getByRole('button', { name, exact: true }).click();
@@ -54,7 +54,7 @@ test.describe('interactive payday demo', () => {
       return route.abort();
     });
     page.verifyLocal = () => expect(errors).toEqual([]);
-    await page.goto('http://127.0.0.1:5181/');
+    await page.goto('http://127.0.0.1:5181/try/');
     await expect(page.locator('.pd-verdict h2')).toHaveText('$90 left');
   });
   test.afterEach(({ page }) => page.verifyLocal());

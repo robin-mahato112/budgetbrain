@@ -10,6 +10,10 @@ import './LinkedBank.css';
 const money = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
 
 export default function LinkedBank() {
+  return import.meta.env.VITE_BROWSER_APP === 'true' ? null : <LiveBank />;
+}
+
+function LiveBank() {
   const { insights, refreshTransactions } = useFinance();
   const [status, setStatus] = useState(null);
   const [accounts, setAccounts] = useState([]);

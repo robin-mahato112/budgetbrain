@@ -1,3 +1,4 @@
+import AppLink from '../common/AppLink';
 import { BellRing, Landmark } from 'lucide-react';
 import { cash, dateLabel } from './display';
 
@@ -5,7 +6,7 @@ export function DemoNotice() {
   return (
     <div className="plan-demo">
       <Landmark size={20} />
-      <p>You’re exploring sample bank data. <a className="text-link" href="/connect-bank">Disconnect the demo bank</a> to update your own plan.</p>
+      <p>You’re exploring sample bank data. <AppLink className="text-link" href="/connect-bank">Disconnect the demo bank</AppLink> to update your own plan.</p>
     </div>
   );
 }

@@ -150,7 +150,8 @@ export function runwayAlert(insights, pace, preferences = {}) {
     : run.daily ? ' at ' + money(run.daily) + ' a day in extras' : ' with scheduled costs alone';
   return {
     type: 'lowSafeAlert', id: 'runway-shift',
-    message: 'If the ' + money(atRisk.amount) + ' payment for ' + atRisk.name + ' does not arrive, you could be '
-      + money(loss.firstShortfall.gap) + ' short on ' + loss.firstShortfall.date + assumption + '.',
+    message: 'Without the ' + money(atRisk.amount) + ' payment for ' + atRisk.name + ', you could be '
+      + money(loss.firstShortfall.gap) + ' short on ' + loss.firstShortfall.date + assumption + '.'
+      + (loss.gap > loss.firstShortfall.gap ? ' The gap could reach ' + money(loss.gap) + ' before payday.' : ''),
   };
 }

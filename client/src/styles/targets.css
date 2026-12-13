@@ -1,0 +1,26 @@
+.targets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.targets-section, .targets-form {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  gap: .8rem;
+}
+.targets-section { padding: 1.1rem; }
+.targets-section h2, .targets-section h3 { font-family: var(--font-display); letter-spacing: -.02em; }
+.targets-section h2 { display: flex; align-items: center; gap: .5rem; font-size: 1.08rem; }
+.targets-section h2 svg { color: var(--primary); }
+.targets-section h3 { font-size: .94rem; }
+.targets-section article { border-top: 1px solid var(--border); padding-top: .8rem; min-width: 0; }
+.targets-section p, .targets-form p { color: var(--muted); font-size: .85rem; }
+.targets-form .form-error, .targets-section .targets-over { color: var(--danger); }
+.targets-section progress { display: block; width: 100%; height: .6rem; accent-color: var(--primary); margin: .4rem 0; }
+.targets-section progress.targets-over { accent-color: var(--danger); }
+.targets-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .3rem; align-items: center; margin-bottom: .45rem; }
+.targets-actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
+.targets-form :is(.field, input) { min-width: 0; }

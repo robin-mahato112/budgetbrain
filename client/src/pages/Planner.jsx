@@ -1,3 +1,4 @@
+import AppLink from '../components/common/AppLink';
 import PageContainer from '../components/layout/PageContainer';
 import Card from '../components/common/Card';
 import ScheduleEditor from '../components/planning/ScheduleEditor';
@@ -31,12 +32,12 @@ export default function Planner() {
                     <strong>{cash(item.amount)}</strong>
                   </div>
                 ))}
-                {!demoBank?.connected && <a className="text-link" href="/protected-essentials">Manage your costs →</a>}
+                {!demoBank?.connected && <AppLink className="text-link" href="/protected-essentials">Manage your costs →</AppLink>}
               </Card>
               <Card className="plan-card">
                 <h2>Before payday</h2>
                 {moneyMode?.status === 'setup' ? <p>{moneyMode.holdReason || 'Complete your payday and cost setup.'}</p> : <Breakdown mode={moneyMode} open />}
-                <a className="text-link" href="/payday-setup">Review income dates →</a>
+                <AppLink className="text-link" href="/payday-setup">Review income dates →</AppLink>
               </Card>
             </div>
           </div>
