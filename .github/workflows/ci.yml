@@ -39,8 +39,10 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: |
+            package-lock.json
             server/package-lock.json
             client/package-lock.json
+      - run: npm ci
       - run: npm --prefix server ci
       - run: npm --prefix client ci
       - run: npx --no-install playwright install --with-deps chromium
@@ -53,6 +55,9 @@ jobs:
         run: npx --no-install prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
       - run: npm test
       - run: npm run test:integration
+      - run: npm run build:preview
+        env:
+          NODE_ENV: production
       - run: npm run build
         env:
           NODE_ENV: production

@@ -1,3 +1,4 @@
+import { explanationRequest, reviewPurchase } from './financeController.js';
 import { AppError } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
 import { loadInsights } from '../services/insights.js';
@@ -166,18 +167,33 @@ export async function actionPlan(req, res) {
 
 export async function explainSafeToSpend(req, res) {
   checkAi(req.user);
-  await reserveAiRequest(req.user.id);
-  const safeSummary = await getUserFinancialContext(req.user);
+  await respondWithExplanation(req.user, res, await getUserFinancialContext(req.user),
+    'Explain the safe-to-spend number in one or two supportive sentences. Do not recalculate values. Do not give investment, tax, legal, or professional advice.');
+}
+
+export async function explainPurchase(req, res) {
+  checkAi(req.user);
+  const parsed = explanationRequest.safeParse(req.body);
+  if (!parsed.success) throw new AppError(400, 'INVALID_PURCHASE', 'Check the amount and try again.');
+  const { result, facts, revision } = await reviewPurchase(req.user, parsed.data);
+  if (!result.ok || (parsed.data.revision && parsed.data.revision !== revision)) {
+    throw new AppError(409, 'PURCHASE_CHANGED', 'Your plan changed. Refresh and check the purchase again.');
+  }
+
+  // Only numbers, a boolean and a validated currency code may reach the provider.
+  await respondWithExplanation(req.user, res, JSON.stringify(facts),
+    'Explain this hypothetical purchase in two brief sentences. Follow the supplied affordability result and use only the given amounts. Explain what stays available or falls short before payday, including the effect of protected essentials. Do not recalculate, infer individual bills, or imply that a payment was made or blocked.');
+}
+
+async function respondWithExplanation(user, res, safeSummary, instruction) {
+  await reserveAiRequest(user.id);
   let completion;
   try {
     completion = await createGroqChatCompletion({
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'system', content: safeSummary },
-        {
-          role: 'user',
-          content: 'Explain the safe-to-spend number in one or two supportive sentences. Do not recalculate values. Do not give investment, tax, legal, or professional advice.',
-        },
+        { role: 'user', content: instruction },
       ],
       maxTokens: 220,
     });
@@ -188,8 +204,8 @@ export async function explainSafeToSpend(req, res) {
 
   const explanation = completion.choices?.[0]?.message?.content?.trim();
   if (!explanation) throw new AppError(502, 'AI_EMPTY_RESPONSE', 'The AI service returned an empty response');
-  await recordAiTokens(req.user.id, completion.usage).catch(() => {});
-  res.json({ explanation, usage: await getAiUsage(req.user.id) });
+  await recordAiTokens(user.id, completion.usage).catch(() => {});
+  res.json({ explanation, usage: await getAiUsage(user.id) });
 }
 
 function checkAi(user) {

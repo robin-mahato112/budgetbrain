@@ -1,3 +1,4 @@
+import { addDays, localDate } from '../services/calendar.js';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -61,7 +62,7 @@ describe('chat API', () => {
     });
   });
 
-  it.each(['chat', 'monthly-diagnosis', 'action-plan', 'explain-safe-to-spend'])('enforces AI opt-out before usage or provider calls for %s', async (endpoint) => {
+  it.each(['chat', 'monthly-diagnosis', 'action-plan', 'explain-safe-to-spend', 'explain-purchase'])('enforces AI opt-out before usage or provider calls for %s', async (endpoint) => {
     prismaMock.user.findUnique.mockResolvedValueOnce({ id: userId, preferences: { allowAiFinancialSummary: false } });
     const response = await request(createApp()).post('/api/ai/' + endpoint)
       .set('Authorization', 'Bearer ' + token).send({ message: 'Explain my budget' });
@@ -69,6 +70,77 @@ describe('chat API', () => {
     expect(response.body.error.code).toBe('AI_OPT_OUT');
     expect(usageMock.reserveAiRequest).not.toHaveBeenCalled();
     expect(groqCreate).not.toHaveBeenCalled();
+  });
+
+  const explainPurchase = (body) => request(createApp()).post('/api/ai/explain-purchase')
+    .set('Authorization', 'Bearer ' + token).send(body);
+
+  function mockPurchasePlan(balance = 900) {
+    const today = localDate(new Date(), 'Australia/Sydney');
+    prismaMock.transaction.findMany.mockReset().mockResolvedValue([]);
+    prismaMock.plan.findUnique.mockResolvedValueOnce({
+      balance, balanceAt: new Date(), nextPayday: new Date(addDays(today, 5)),
+      payAmount: 1400, confidence: 'confirmed', frequency: 'fortnightly',
+    });
+    prismaMock.schedule.findMany.mockResolvedValueOnce([{
+      name: 'Private landlord', category: 'Housing', date: new Date(addDays(today, 1)),
+      amount: 300, essential: true, confirmed: true, frequency: 'one-time', type: 'expense',
+    }]);
+  }
+
+  it('uses the current account plan and omits names and labels from purchase explanations', async () => {
+    mockPurchasePlan();
+    const check = await request(createApp()).post('/api/finance/affordability')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ amount: '650', description: 'Phone upgrade', category: 'Secret Category' }).expect(200);
+    expect(check.body).toMatchObject({ affordable: false, recoveryGap: 50, safeToSpendBefore: 600, shortfallBefore: 0 });
+    expect(groqCreate).not.toHaveBeenCalled();
+    mockPurchasePlan();
+    const response = await explainPurchase({ amount: 650, revision: check.body.revision }).expect(200);
+    expect(response.body.explanation).toBe('Create a simple spending plan.');
+    expect(usageMock.reserveAiRequest).toHaveBeenCalledWith(userId);
+    expect(usageMock.recordAiTokens).toHaveBeenCalledOnce();
+    expect(prismaMock.plan.findUnique.mock.calls[1][0].where.userId).toBe(userId);
+    const { messages } = groqCreate.mock.calls[0][0];
+    expect(JSON.parse(messages[1].content)).toMatchObject({
+      currency: 'AUD', balance: 900, protectedEssentials: 300, safeToSpendBefore: 600,
+      purchase: 650, affordable: false, shortfallBefore: 0, shortfallAfter: 50, safeToSpendAfter: 0,
+    });
+    expect(JSON.stringify(messages)).not.toMatch(/Private landlord|Phone upgrade|Secret Category|test@example.com|Credit card/i);
+  });
+
+  it('requires a positive numeric amount and rejects supplied calculations and labels', async () => {
+    for (const body of [{}, { amount: true }, { amount: '10' }, { amount: 0 }, { amount: 0.005 },
+      { amount: 1, affordable: true }, { amount: 1, category: 'Shopping' }]) {
+      await explainPurchase(body).expect(400);
+    }
+    expect(prismaMock.plan.findUnique).not.toHaveBeenCalled();
+    expect(usageMock.reserveAiRequest).not.toHaveBeenCalled();
+    expect(groqCreate).not.toHaveBeenCalled();
+  });
+
+  it('refuses missing and stale plans before reserving usage', async () => {
+    await explainPurchase({ amount: 650 }).expect(409);
+    mockPurchasePlan();
+    const { body } = await request(createApp()).post('/api/finance/affordability')
+      .set('Authorization', 'Bearer ' + token).send({ amount: 650 }).expect(200);
+    mockPurchasePlan(1100);
+    const changed = await explainPurchase({ amount: 650, revision: body.revision }).expect(409);
+    expect(changed.body.error.code).toBe('PURCHASE_CHANGED');
+    expect(usageMock.reserveAiRequest).not.toHaveBeenCalled();
+    expect(groqCreate).not.toHaveBeenCalled();
+  });
+
+  it('enforces purchase explanation limits and handles an unavailable provider', async () => {
+    mockPurchasePlan();
+    usageMock.reserveAiRequest.mockRejectedValueOnce(new AppError(429, 'AI_USAGE_LIMIT', 'Daily limit reached'));
+    await explainPurchase({ amount: 10 }).expect(429);
+    expect(groqCreate).not.toHaveBeenCalled();
+    mockPurchasePlan();
+    groqCreate.mockRejectedValueOnce(new Error('Sensitive provider error'));
+    const failure = await explainPurchase({ amount: 10 }).expect(502);
+    expect(failure.body.error.code).toBe('AI_PROVIDER_ERROR');
+    expect(JSON.stringify(failure.body)).not.toContain('Sensitive provider error');
   });
 
   it('creates a persisted AI conversation', async () => {

@@ -8,9 +8,12 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:preview": "vite build demo --outDir ../dist-preview --emptyOutDir"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource-variable/manrope": "5.3.2",
     "axios": "^1.6.2",
     "lucide-react": "^1.21.0",
     "react": "^18.2.0",

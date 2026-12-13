@@ -15,7 +15,12 @@
     "server:test": "npm --prefix server test",
     "test:integration": "npm --prefix server run test:integration",
     "test:e2e": "npm --prefix client run test:e2e",
-    "test": "npm --prefix server test && npm --prefix client test",
-    "build": "npm --prefix client run build"
+    "test": "npm --prefix server test && npm --prefix client test && npm run test:preview",
+    "build": "npm --prefix client run build",
+    "build:preview": "npm --prefix client run build:preview",
+    "test:preview": "node --test test/preview.test.js"
+  },
+  "dependencies": {
+    "@vercel/oidc": "6.0.0"
   }
 }

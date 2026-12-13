@@ -3,12 +3,54 @@ import { CheckCircle2, HelpCircle, ShieldCheck, Sparkles } from 'lucide-react';
 import { useFinance } from '../../hooks/useFinance';
 import { budgetService } from '../../services/budgetService';
 import { chatService } from '../../services/chatService';
+import { formatCurrency } from '../../utils/formatCurrency';
 import { Alerts, Breakdown } from '../planning/PlanSummary';
 import { cash, dateLabel, moneyProps, syncLabel } from '../planning/display';
 import Button from '../common/Button';
 import Card from '../common/Card';
 import Input from '../common/Input';
 import '../../styles/planning.css';
+
+function PurchaseExplanation({ result }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [text, setText] = useState('');
+
+  if (!result.insights.preferences?.allowAiFinancialSummary) {
+    return <p className="plan-hint">AI explanations are off. <a href="/settings#ai" className="text-link">Review AI settings</a></p>;
+  }
+
+  async function explain() {
+    if (pending) return;
+    setPending(true);
+    setError('');
+    try {
+      const data = await chatService.explainPurchase(Number(result.form.amount), result.revision);
+      setText(data.explanation);
+    } catch (requestError) {
+      const data = requestError.response?.data;
+      const unavailable = ['AI_FEATURES_DISABLED', 'AI_NOT_CONFIGURED', 'AI_PROVIDER_ERROR', 'AI_EMPTY_RESPONSE'];
+      setError(unavailable.includes(data?.error?.code)
+        ? 'AI is unavailable right now. The purchase check above still works.'
+        : data?.message || 'Could not explain this purchase. Please try again.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="purchase-explanation">
+      {text ? (
+        <><strong>AI explanation</strong><p>{text}</p><small>Check the figures above before deciding.</small></>
+      ) : (
+        <Button type="button" size="small" variant="secondary" icon={Sparkles} onClick={explain} disabled={pending}>
+          {pending ? 'Explaining purchase…' : 'Explain this purchase'}
+        </Button>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
 
 function Simulator({ insights }) {
   const [form, setForm] = useState({ amount: '', category: '', description: '' });
@@ -49,7 +91,15 @@ function Simulator({ insights }) {
       {result?.error && <p className="form-error" role="alert">{result.error}</p>}
       {result?.message && (
         <div className={`afford-result ${result.affordable === false ? 'plan-caution' : ''}`} role="status">
-          <p>{result.message}</p>
+          {result.recoveryGap > 0 ? (
+            <>
+              <strong className="purchase-gap">{formatCurrency(result.recoveryGap, { decimals: 2 })} short before payday</strong>
+              <p>{result.shortfallBefore > 0
+                ? `This purchase would add ${cash(form.amount)} to your existing shortfall.`
+                : `You have ${cash(result.safeToSpendBefore)} available for this ${cash(form.amount)} purchase.`}</p>
+            </>
+          ) : <p>{result.message}</p>}
+          {result.ok && <PurchaseExplanation key={result.revision} result={result} />}
           {result.horizons?.length > 0 && (
             <>
               <h3>Projected balances after purchase</h3>

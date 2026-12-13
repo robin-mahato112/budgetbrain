@@ -2,6 +2,14 @@
 
 BudgetBrain estimates how much you can spend before payday. Enter a current balance, a pay schedule and upcoming bills, then check a purchase against the dates money is due. The app works with manual records and fictional bank scenarios without external service credentials.
 
+## Interactive phone demo
+
+The public demo uses the [same forecast](server/services/forecast.js) and [purchase check](server/services/purchase.js) as the signed-in app. Try a $650 phone with a $900 balance and $300 rent due tomorrow. That leaves $250 towards rent, a $50 shortfall. Change the price to $500 to see $100 left. It models a hypothetical purchase and has no connection to card authorisation.
+
+Use the repository root for this standalone Vercel deployment. Run `npm ci` and `npm --prefix client ci`, then `npm run build:preview`. The demo has no sign-in, persistence or bank connection. It keeps sample amounts in the browser. Selecting a question sends a fixed scenario code and question ID to [the demo function](api/explain.js). It calls NVIDIA Nemotron through Vercel AI Gateway using the deployment’s OIDC identity. Explanations are cached by scenario and question. Disable AI with `AI_FEATURES_ENABLED=false`. The calculation still works if AI is unavailable.
+
+The separate signed-in app uses PostgreSQL and optional Groq explanations. A signed-in user who enables AI can ask for an explanation of a purchase. The server rechecks the calculation and sends the price and summary figures without the description or merchant.
+
 ## How the estimate works
 
 1. Start from a dated balance and reconcile posted activity since that snapshot.
@@ -17,6 +25,7 @@ The [forecast engine](server/services/forecast.js) uses the account’s time zon
 Use Node.js 24, npm and PostgreSQL 17. Docker Compose can start just the database. For local document extraction, install Poppler utilities and Tesseract with English language data. The [API image](server/Dockerfile) includes both.
 
 ```sh
+npm ci
 npm --prefix server ci
 npm --prefix client ci
 docker compose up -d --wait postgres

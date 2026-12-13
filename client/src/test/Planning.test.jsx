@@ -11,7 +11,7 @@ import { chatService } from '../services/chatService';
 let finance;
 vi.mock('../hooks/useFinance', () => ({ useFinance: () => finance }));
 vi.mock('../services/budgetService', () => ({ budgetService: { checkAffordability: vi.fn() } }));
-vi.mock('../services/chatService', () => ({ chatService: { explainSafeToSpend: vi.fn() } }));
+vi.mock('../services/chatService', () => ({ chatService: { explainSafeToSpend: vi.fn(), explainPurchase: vi.fn() } }));
 
 const date = '2026-01-05';
 const rent = { id: 'bill', type: 'expense', name: 'Room rent', category: 'Housing', amount: 200, essential: true, date, frequency: 'weekly' };
@@ -221,6 +221,57 @@ describe('Payday planning', () => {
     expect(screen.getByText('$290')).toBeInTheDocument();
     change('Purchase amount', '60');
     expect(screen.queryByText('Purchase fits.')).not.toBeInTheDocument();
+  });
+
+  it('highlights a shortfall and links to opt-in without calling AI by default', async () => {
+    budgetService.checkAffordability.mockResolvedValue({
+      ok: true, affordable: false, recoveryGap: 50, safeToSpendBefore: 320, message: 'Shortfall before payday.',
+    });
+    render(<MoneyModePanel />);
+    change('Purchase amount', '370');
+    click('Check purchase');
+    const warning = await screen.findByText('$50.00 short before payday');
+    expect(warning.closest('.afford-result')).toHaveClass('plan-caution');
+    expect(screen.getByText('You have $320 available for this $370 purchase.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review AI settings' })).toHaveAttribute('href', '/settings#ai');
+    expect(screen.queryByRole('button', { name: 'Explain this purchase' })).toBeNull();
+    expect(chatService.explainPurchase).not.toHaveBeenCalled();
+  });
+
+  it('requests purchase explanations explicitly and excludes optional labels', async () => {
+    finance.insights.preferences.allowAiFinancialSummary = true;
+    budgetService.checkAffordability.mockResolvedValue({
+      ok: true, affordable: false, recoveryGap: 50, safeToSpendBefore: 320, message: 'Shortfall before payday.', revision: 'A',
+    });
+    chatService.explainPurchase.mockResolvedValue({ explanation: 'Your protected costs would go uncovered.' });
+    render(<MoneyModePanel />);
+    change('Purchase amount', '370');
+    change('Description', 'Private memo');
+    change('Category', 'Private category');
+    click('Check purchase');
+    await screen.findByText('$50.00 short before payday');
+    expect(chatService.explainPurchase).not.toHaveBeenCalled();
+    click('Explain this purchase');
+    await screen.findByText('Your protected costs would go uncovered.');
+    expect(chatService.explainPurchase).toHaveBeenCalledWith(370, 'A');
+    change('Purchase amount', '250');
+    expect(screen.queryByText('Your protected costs would go uncovered.')).toBeNull();
+    expect(screen.queryByText('$50.00 short before payday')).toBeNull();
+  });
+
+  it('keeps the calculated check visible when AI is not configured', async () => {
+    finance.insights.preferences.allowAiFinancialSummary = true;
+    budgetService.checkAffordability.mockResolvedValue({
+      ok: true, affordable: true, message: 'Purchase fits.', revision: 'B',
+    });
+    chatService.explainPurchase.mockRejectedValueOnce({ response: { data: { error: { code: 'AI_NOT_CONFIGURED' } } } });
+    render(<MoneyModePanel />);
+    change('Purchase amount', '5');
+    click('Check purchase');
+    await screen.findByText('Purchase fits.');
+    click('Explain this purchase');
+    await screen.findByText(/AI is unavailable right now/);
+    expect(screen.getByText('Purchase fits.')).toBeInTheDocument();
   });
 
   it('disables purchase checks and hides spending during incomplete setup', () => {
