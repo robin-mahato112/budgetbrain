@@ -1,0 +1,4 @@
+.plan-item.shift-cancelled .plan-row strong:last-child {
+  color: var(--muted);
+  text-decoration: line-through;
+}

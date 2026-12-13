@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { CalendarCheck, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarCheck, CalendarX, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import Button from '../common/Button';
 import Card from '../common/Card';
 import Input from '../common/Input';
 import { useFinance } from '../../hooks/useFinance';
 import { cadences, cash, dateLabel, moneyProps, offsetDay } from './display';
+import './ShiftStatus.css';
 
 const categories = ['Housing', 'Groceries', 'Transport', 'Bills', 'Insurance', 'Debt', 'Subscriptions', 'Emergency', 'Other essentials'];
 const settings = {
@@ -72,6 +73,9 @@ export default function ScheduleEditor({ kind }) {
   const formRef = useRef(null);
   const entries = (isShift ? [...(insights?.shifts || [])] : (insights?.schedules || []).filter((row) => row.type === kind))
     .sort((a, b) => a.date.localeCompare(b.date));
+  const original = isShift && editing ? entries.find((item) => item.id === editing) : null;
+  const pay = isShift ? shiftPay(form) : 0;
+  const payChange = original && pay > 0 ? (Math.round(pay * 100) - Math.round(shiftPay(original) * 100)) / 100 : 0;
   const change = (key) => (event) => {
     const { type, checked, value } = event.target;
     setForm({ ...form, [key]: type === 'checkbox' ? checked : value });
@@ -112,16 +116,26 @@ export default function ScheduleEditor({ kind }) {
     }
     const payload = { ...form, name: form.name.trim(), ...(editing ? { id: editing } : {}) };
     if (isShift) {
-      if (shiftPay(form) < 0.01) {
+      if (pay < 0.01) {
         setFeedback({ error: true, message: 'The total pay must be at least one cent.' });
         return;
       }
       const shift = { ...payload, hours: Number(form.hours), hourlyRate: Number(form.hourlyRate), multiplier: Number(form.multiplier) };
-      apply(() => finance.saveShift(shift), 'Shift saved to your forecast.', true);
+      const message = original && shift.hours < original.hours
+        ? `Shift shortened to ${shift.hours} h. New gross pay ${cash(pay)}.`
+        : 'Shift saved to your forecast.';
+      apply(() => finance.saveShift(shift), message, true);
     } else {
       const item = { ...payload, type: kind, amount: Number(form.amount) };
       apply(() => finance.saveSchedule(item), isExpense ? 'Scheduled cost saved.' : 'Income schedule saved.', true);
     }
+  }
+
+  function changeShiftStatus(item) {
+    const message = item.cancelled
+      ? `${item.name} restored as ${item.confirmed ? 'confirmed' : 'estimated'} income.`
+      : `${item.name} cancelled. You can restore it below.`;
+    apply(() => finance.setShiftCancelled(item, !item.cancelled), message, editing === item.id);
   }
 
   function settle(item) {
@@ -157,7 +171,10 @@ export default function ScheduleEditor({ kind }) {
               <Input label="Paid hours" {...moneyProps} max="24" value={form.hours} onChange={change('hours')} placeholder="7.5" />
               <Input label="Hourly rate" {...moneyProps} max="100000" value={form.hourlyRate} onChange={change('hourlyRate')} placeholder="30" />
               <Input label="Rate multiplier" {...moneyProps} max="10" value={form.multiplier} onChange={change('multiplier')} />
-              <output className="plan-pay-preview">Estimated gross pay <strong>{cash(shiftPay(form))}</strong></output>
+              <output className="plan-pay-preview">
+                Estimated gross pay <strong>{cash(pay)}</strong>
+                {payChange !== 0 && <span>{cash(Math.abs(payChange))} {payChange < 0 ? 'less' : 'more'} than planned</span>}
+              </output>
             </>
           ) : (
             <>
@@ -171,6 +188,16 @@ export default function ScheduleEditor({ kind }) {
             </>
           )}
         </div>
+        {original && (
+          <div className="plan-actions">
+            <p>Short shift? Adjust paid hours before saving.</p>
+            <Button type="button" size="small" variant="secondary" disabled={busy || Number(form.hours) <= 1}
+              onClick={() => {
+                setForm({ ...form, hours: (Math.round(Number(form.hours) * 100) - 100) / 100 });
+                setFeedback(null);
+              }}>1 hour less</Button>
+          </div>
+        )}
         {isExpense ? (
           <>
             <label className="field"><span className="field__label">Category</span>
@@ -197,15 +224,23 @@ export default function ScheduleEditor({ kind }) {
         <h3>{isShift ? 'Upcoming shift pay' : isExpense ? 'Payment schedule' : 'Income schedule'}</h3>
         {!entries.length && <p>Nothing scheduled yet.</p>}
         {entries.map((item) => (
-          <div className="plan-item" key={item.id}>
+          <div className={item.cancelled ? 'plan-item shift-cancelled' : 'plan-item'} key={item.id}>
             <div className="plan-row">
               <strong>{item.name}</strong>
               <strong>{cash(isShift ? shiftPay(item) : item.amount)}</strong>
             </div>
-            <p>{dateLabel(item.date)} · {isShift ? `${item.hours} h × ${cash(item.hourlyRate)} × ${item.multiplier}` : item.frequency} · {isExpense ? (item.essential ? 'Protected' : 'Optional') : item.confirmed ? 'Confirmed' : 'Estimated'}</p>
+            <p>{dateLabel(item.date)} · {isShift ? `${item.hours} h × ${cash(item.hourlyRate)} × ${item.multiplier}` : item.frequency} · {isExpense ? (item.essential ? 'Protected' : 'Optional') : item.cancelled ? 'Cancelled · excluded from forecast' : item.confirmed ? 'Confirmed' : 'Estimated'}</p>
             <div className="plan-actions">
-              <Button type="button" size="small" variant="secondary" icon={CalendarCheck} disabled={busy} onClick={() => settle(item)}>{paid}</Button>
-              <Button type="button" size="small" variant="ghost" icon={Pencil} aria-label={`Edit ${item.name}`} disabled={busy} onClick={() => fill(item)}>Edit</Button>
+              {!item.cancelled && <>
+                <Button type="button" size="small" variant="secondary" icon={CalendarCheck} disabled={busy} onClick={() => settle(item)}>{paid}</Button>
+                <Button type="button" size="small" variant="ghost" icon={Pencil} aria-label={`Edit ${item.name}`} disabled={busy} onClick={() => fill(item)}>{isShift ? 'Edit shift' : 'Edit'}</Button>
+              </>}
+              {isShift && (
+                <Button type="button" size="small" variant={item.cancelled ? 'secondary' : 'ghost'}
+                  icon={item.cancelled ? RotateCcw : CalendarX} disabled={busy} onClick={() => changeShiftStatus(item)}>
+                  {item.cancelled ? 'Restore shift' : 'Cancel shift'}
+                </Button>
+              )}
               <Button type="button" size="small" variant="ghost" icon={Trash2} aria-label={`Delete ${item.name}`} disabled={busy} onClick={() => remove(item)}>Delete</Button>
             </div>
           </div>

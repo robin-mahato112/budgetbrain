@@ -2,13 +2,18 @@
 
 BudgetBrain estimates how much you can spend before payday. Enter a current balance, a pay schedule and upcoming bills, then check a purchase against the dates money is due. The app works with manual records and fictional bank scenarios without external service credentials.
 
-## [Try the interactive phone demo](https://budgetbrain-robin.vercel.app/)
+## [Will I make it to payday? Try the demo](https://budgetbrain-robin.vercel.app/)
 
-The public demo uses the [same forecast](server/services/forecast.js) and [purchase check](server/services/purchase.js) as the signed-in app. Try a $650 phone with a $900 balance and $300 rent due tomorrow. That leaves $250 towards rent, a $50 shortfall. Change the price to $500 to see $100 left. It models a hypothetical purchase and has no connection to card authorisation.
+The sample starts with $540, a confirmed $180 shift, $360 rent, $80 utilities, a $40 subscription and five days of $30 extras. The projected balance is $540 + $180 − $360 − $80 − $40 − 5 × $30 = $90. Cancel the shift and it becomes −$90. The first $60 gap occurs when utilities are due. The day's $30 extras make the gap $90.
 
-Use the repository root for this standalone Vercel deployment. Run `npm ci` and `npm --prefix client ci`, then `npm run build:preview`. The demo has no sign-in, persistence or bank connection. It keeps sample amounts in the browser. The [on-device model](client/demo/intent.js) classifies short English questions. The [answer code](client/demo/assistant.js) computes figures and explains them using templates. Try “What if the phone cost $520?” and apply the result to the calculator. Questions about prices, rent and balances support one new whole-dollar total at a time. The model can misunderstand unusual phrasing.
+- Try **Cancel shift**, then **Try $12/day**. With $60 left after scheduled costs, $60 ÷ 5 leaves $12 a day and no buffer. Alternatively, pause the $40 subscription and try $20 a day.
+- Change the hours, rate, payment date, payday, bills or purchase price. Inspect a chart point or open the daily breakdown. **Undo** reverses a change. **Reset** restores the fictional plan.
+- Ask “What if I work 3 hours?” or “Can I afford a $125 phone?” The [on-device model](client/demo/intent.js) classifies short English questions. The [coach](client/demo/coach.js) previews one change at a time using the same [calculation](server/services/runway.js) as the signed-in app. You choose whether to apply it. The classifier can misunderstand unusual wording.
+- The [original phone example](https://budgetbrain-robin.vercel.app/#phone) checks a $650 phone against $900 in cash and $300 in rent due tomorrow. It uses the [purchase check](server/services/purchase.js) and accepts whole-dollar amounts.
 
-Cloud generation is off by default. To add optional text suggestions, first verify access to Vercel AI Gateway and the configured model, then set `VITE_DEMO_GATEWAY_ENABLED=true` at build time and runtime. The [demo function](api/explain.js) can send a fixed scenario code and question ID as an English prompt to NVIDIA Nemotron through Vercel AI Gateway using deployment OIDC. It caches explanations by scenario and question. Typed text and amounts stay on the device. Set `AI_FEATURES_ENABLED=false` to disable the cloud function. The local answers work independently.
+The public demo runs on fictional data in memory, uses Sydney calendar dates and has no sign-in or bank connection. Typed questions and amounts stay in the browser. It cannot authorise, block or change any payment. To build this standalone Vercel deployment from the repository root, run `npm ci`, `npm --prefix client ci` and `npm run build:preview`.
+
+Optional cloud generation for the phone example is off by default. To add optional text suggestions, first verify access to Vercel AI Gateway and the configured model, then set `VITE_DEMO_GATEWAY_ENABLED=true` at build time and runtime. The [demo function](api/explain.js) can send a fixed scenario code and question ID as an English prompt to NVIDIA Nemotron through Vercel AI Gateway using deployment OIDC. It caches explanations by scenario and question. Typed text and amounts stay on the device. Set `AI_FEATURES_ENABLED=false` to disable the cloud function. The local answers work independently.
 
 The separate signed-in app uses PostgreSQL and optional Groq explanations. A signed-in user who enables AI can ask for an explanation of a purchase. The server rechecks the calculation and sends the price and summary figures without the description or merchant.
 
@@ -21,6 +26,16 @@ The separate signed-in app uses PostgreSQL and optional Groq explanations. A sig
 For example, a $900 balance and $300 in upcoming rent leave $600. Marking rent paid reduces the balance to $600 and releases the $300 reserve. The estimate stays at $600. Saving the payday schedule does not post a deposit.
 
 The [forecast engine](server/services/forecast.js) uses the account’s time zone. Dashboard, Mini Guard, the purchase checker and optional AI explanations share [one set of calculations](server/services/insights.js). The planner also includes optional expenses and shows estimated income separately over 7, 14 and 30 days. Estimates rely on the records you enter. Check them against your bank before making a decision.
+
+### Payday scenarios and in-app alerts
+
+Safe to Spend protects unpaid essentials. Its daily split divides that amount by the remaining days. The dashboard scenario also includes optional bills and daily extras. It charges the purchase now, reserves bills before same-day deposits, and deducts daily extras last. The limit for a purchase holds daily spending fixed. The flat daily limit holds the purchase fixed and checks every day, including lows before incoming payments. No payday deposit is counted early.
+
+[Spending estimates](server/services/pace.js) use up to 42 complete days of recorded flexible expenses. A weekday pattern is used only when it reduces mean absolute error on the last seven days by over 5% compared with the mean. With too little history, only scheduled costs are used until you enter a daily amount. Missing transactions can lower the estimate because days without recorded expenses count as zero within the observed period.
+
+A dashboard scenario never posts a transaction. To save a real schedule change, edit the paid hours or cancel and restore shifts in Planner. Enter the hourly amount you expect to receive if you want to plan with take-home pay. No tax is calculated. Only confirmed shifts paid before payday count. The planner keeps cancelled shifts for restoration and blocks marking them received while cancelled.
+
+Shortfalls and conditional shift warnings appear in the app according to the alert settings. They refresh after changes and when the account day advances while online. There are no background push notifications. Existing installations need `npm run db:deploy` to add the shift status field. Existing shifts remain active.
 
 ## Run locally
 

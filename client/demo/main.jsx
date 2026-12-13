@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  ArrowUpRight, CalendarDays, Check, CircleAlert, CircleCheck, CodeXml, House,
+  ArrowUpRight, CalendarDays, Check, CircleAlert, CircleCheck, House,
   Info, RotateCcw, Send, ShieldCheck, Sparkles, Wallet, X,
 } from 'lucide-react';
 import { cash } from '../src/components/planning/display.js';
@@ -9,6 +9,7 @@ import { previewPurchase } from './check.js';
 import { answerQuestion } from './assistant.js';
 import mark from './icon.svg';
 import './style.css';
+import Payday from './Payday.jsx';
 
 const defaults = { price: '650', balance: '900', rent: '300' };
 const questions = { why: 'Explain the result', next: 'What could I change?', wait: 'What if I wait?' };
@@ -133,8 +134,7 @@ function Preview() {
       <header><nav>
         <div className="brand"><img src={mark} alt="" width="38" height="38" />BudgetBrain</div>
         <div className="demo-tag">Interactive demo</div>
-        <a href="https://github.com/robin-mahato112/budgetbrain" aria-label="View source code on GitHub" target="_blank" rel="noreferrer">
-          <CodeXml size={18}/><span>View code</span><ArrowUpRight size={15}/></a>
+        <a href="#payday"><CalendarDays size={18}/><span>Payday plan</span><ArrowUpRight size={15}/></a>
       </nav></header>
       <main>
         <div className="intro">
@@ -173,4 +173,20 @@ function Preview() {
   );
 }
 
-createRoot(document.getElementById('root')).render(<Preview/>);
+function Demo() {
+  const [phone, setPhone] = useState(window.location.hash === '#phone');
+  useEffect(() => {
+    const navigate = () => {
+      setPhone(window.location.hash === '#phone');
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', navigate);
+    return () => window.removeEventListener('hashchange', navigate);
+  }, []);
+  useEffect(() => {
+    document.title = (phone ? 'Can I afford this phone?' : 'Will I make it to payday?') + ' · BudgetBrain';
+  }, [phone]);
+  return <><Payday hidden={phone}/>{phone && <Preview/>}</>;
+}
+
+createRoot(document.getElementById('root')).render(<Demo/>);

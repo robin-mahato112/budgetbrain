@@ -29,6 +29,7 @@ const shift = z.strictObject({
 
 const conflict = () => new AppError(409, 'PLAN_CHANGED', 'This item changed. Refresh the page and check the next payment.');
 const missing = () => new AppError(404, 'ITEM_NOT_FOUND', 'This planned item no longer exists.');
+const cancelledShift = () => new AppError(409, 'SHIFT_CANCELLED', 'Restore this shift before editing it or recording a payment.');
 const dateValue = (day) => new Date(day + 'T00:00:00.000Z');
 const anchor = (day, original, frequency) =>
   original?.frequency === frequency && asDay(original.date || original.nextPayday) === day && original.anchorDay
@@ -67,6 +68,20 @@ planningRoutes.patch('/plan', validate(plan), write(async ({ tx, userId, body, b
   return { saved: true };
 }));
 
+// Set a specific state so retries never undo a cancellation. Keep the original pay and confirmation.
+planningRoutes.patch('/shifts/:id/status', validate(idParamsSchema, 'params'),
+  validate(z.strictObject({ expectedDate: date, cancelled: z.boolean() })),
+  write(async ({ tx, userId, id, body }) => {
+    const where = { id, userId };
+    const row = await tx.shift.findFirst({ where });
+    if (!row) throw missing();
+    if (asDay(row.date) !== body.expectedDate) throw conflict();
+    if (row.cancelled !== body.cancelled) {
+      await tx.shift.update({ where, data: { cancelled: body.cancelled } });
+    }
+    return { cancelled: body.cancelled };
+  }));
+
 for (const [kind, schema] of [['schedule', schedule], ['shift', shift]]) {
   const collection = '/' + kind + 's';
   const item = collection + '/:id';
@@ -74,6 +89,7 @@ for (const [kind, schema] of [['schedule', schedule], ['shift', shift]]) {
   const save = write(async ({ tx, userId, id, body }) => {
     const previous = id ? await tx[kind].findFirst({ where: { id, userId } }) : null;
     if (id && !previous) throw missing();
+    if (kind === 'shift' && previous?.cancelled) throw cancelledShift();
     const data = { ...body, date: dateValue(body.date) };
     if (kind === 'schedule') data.anchorDay = anchor(body.date, previous, body.frequency);
     if (id) await tx[kind].update({ where: { id, userId }, data });
@@ -98,6 +114,7 @@ for (const kind of ['plan', 'schedule', 'shift']) {
     const where = main ? { userId } : { userId, id };
     const row = await tx[kind].findFirst({ where });
     if (!row) throw missing();
+    if (kind === 'shift' && row.cancelled) throw cancelledShift();
     const due = asDay(main ? row.nextPayday : row.date);
     if (due !== body.expectedDate) throw conflict();
     if (main && due > today) throw new AppError(400, 'PAYDAY_NOT_DUE', 'Wait for your payday before recording this deposit.');

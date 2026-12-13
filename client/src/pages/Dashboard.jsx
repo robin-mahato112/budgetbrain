@@ -1,4 +1,5 @@
 import MoneyModePanel from '../components/dashboard/MoneyModePanel';
+import Runway from '../components/planning/Runway';
 import InsightCards from '../components/dashboard/InsightCards';
 import InsightCharts from '../components/dashboard/InsightCharts';
 import RecentTransactions from '../components/dashboard/RecentTransactions';
@@ -18,6 +19,7 @@ export default function Dashboard() {
     >
       {error && <p className="data-warning" role="status">{error}</p>}
       <MoneyModePanel />
+      <Runway />
       <MiniGuardPreview />
       <InsightCards />
       <InsightCharts />

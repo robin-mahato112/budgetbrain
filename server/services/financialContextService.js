@@ -1,5 +1,7 @@
 import { cleanCategory } from './transactionImportService.js';
 import { buildForecast, cents } from './forecast.js';
+import { estimatePace } from './pace.js';
+import { runwayAlert } from './runway.js';
 export { monthBounds } from './calendar.js';
 
 const number = (value) => Number(value || 0);
@@ -15,6 +17,11 @@ export function buildMonthlyInsights(transactions, options = {}) {
   const goals = options.goals || [];
   const planning = buildForecast(options.history || transactions, options);
   const { moneyMode } = planning;
+  const pace = estimatePace(options.history || transactions, {
+    today: planning.forecast.today, timezone: options.preferences?.timezone, schedules: options.schedules,
+  });
+  const warning = runwayAlert(planning, pace, options.preferences);
+  if (warning) planning.alerts.unshift(warning);
   const posted = transactions.filter((item) => item.source !== 'demo_balance');
   const incomeItems = posted.filter((item) => item.type === 'INCOME');
   const expenseItems = posted
@@ -68,7 +75,7 @@ export function buildMonthlyInsights(transactions, options = {}) {
     savingsContribution,
     spendingChangePercent,
     topSpendingCategory: { category: topCategoryEntry[0], amount: topCategoryEntry[1], share: Number((topCategoryShare * 100).toFixed(1)) },
-    ...planning,
+    ...planning, pace,
     transactionCount: posted.length,
     spendingByCategory: [...byCategory].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount),
     safeToSpendFormula: 'Current balance + confirmed income before payday − unpaid essentials − timing buffer',

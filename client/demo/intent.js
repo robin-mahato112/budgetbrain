@@ -68,41 +68,45 @@ function features(text) {
   return new Set([...words, ...words.slice(1).map((word, i) => words[i] + ' ' + word)]);
 }
 
-// Binary term frequency with smoothed inverse document frequency. Keep unseen
-// words in the query norm so one familiar word in an unrelated query scores low.
-const corpus = Object.entries(examples).flatMap(([intent, phrases]) =>
-  phrases.map(phrase => ({ intent, terms: features(phrase) })));
-const frequency = new Map();
-for (const { terms } of corpus) {
-  for (const term of terms) frequency.set(term, (frequency.get(term) || 0) + 1);
-}
-function weight(term) {
-  const idf = 1 + Math.log((corpus.length + 1) / (1 + (frequency.get(term) || 0)));
-  // Amount slots and time units are important even when frequent.
-  const scale = term === '#' || term === 'daily' ? 2 : term.includes(' ') ? 0.3 : 1;
-  return idf ** 2 * scale;
-}
-const norm = terms => Math.sqrt([...terms].reduce((sum, term) => sum + weight(term), 0));
-for (const row of corpus) row.norm = norm(row.terms);
-
-export function classifyQuestion(text) {
-  if (typeof text !== 'string' || text.length > 300) return 'other';
-  const terms = features(text.replaceAll('#', ' '));
-  const size = norm(terms);
-  if (!size) return 'other';
-  let best = 0.37;
-  let result = 'other';
-  // Nearest neighbour by cosine similarity. A hypothetical amount is needed
-  // for an edit, while explanations can still refer to an existing figure.
-  for (const row of corpus) {
-    if (row.terms.has('#') && !terms.has('#')) continue;
-    let dot = 0;
-    for (const term of row.terms) if (terms.has(term)) dot += weight(term);
-    const score = dot / (size * row.norm);
-    if (score > best) {
-      best = score;
-      result = row.intent;
-    }
+export function fitIntents(training) {
+  // Binary term frequency with smoothed inverse document frequency. Keep unseen
+  // words in the query norm so one familiar word in an unrelated query scores low.
+  const corpus = Object.entries(training).flatMap(([intent, phrases]) =>
+    phrases.map(phrase => ({ intent, terms: features(phrase) })));
+  const frequency = new Map();
+  for (const { terms } of corpus) {
+    for (const term of terms) frequency.set(term, (frequency.get(term) || 0) + 1);
   }
-  return result;
+  function weight(term) {
+    const idf = 1 + Math.log((corpus.length + 1) / (1 + (frequency.get(term) || 0)));
+    // Amount slots and time units are important even when frequent.
+    const scale = term === '#' || term === 'daily' ? 2 : term.includes(' ') ? 0.3 : 1;
+    return idf ** 2 * scale;
+  }
+  const norm = terms => Math.sqrt([...terms].reduce((sum, term) => sum + weight(term), 0));
+  for (const row of corpus) row.norm = norm(row.terms);
+
+  return function classify(text) {
+    if (typeof text !== 'string' || text.length > 300) return 'other';
+    const terms = features(text.replaceAll('#', ' '));
+    const size = norm(terms);
+    if (!size) return 'other';
+    let best = 0.37;
+    let result = 'other';
+    // Nearest neighbour by cosine similarity. A hypothetical amount is needed
+    // for an edit, while explanations can still refer to an existing figure.
+    for (const row of corpus) {
+      if (row.terms.has('#') && !terms.has('#')) continue;
+      let dot = 0;
+      for (const term of row.terms) if (terms.has(term)) dot += weight(term);
+      const score = dot / (size * row.norm);
+      if (score > best) {
+        best = score;
+        result = row.intent;
+      }
+    }
+    return result;
+  };
 }
+
+export const classifyQuestion = fitIntents(examples);

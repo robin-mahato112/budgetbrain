@@ -1,0 +1,79 @@
+.bb-coach {
+  --violet: #5545a1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: white;
+  padding: clamp(16px, 2.3vw, 26px);
+}
+.bb-coach .bb-coach-top, .bb-coach .bb-coach-title, .bb-coach .bb-coach-prompts,
+.bb-coach .bb-coach-answer, .bb-coach form { display: flex; align-items: center; gap: 12px; }
+.bb-coach .bb-coach-top { justify-content: space-between; flex-wrap: wrap; }
+.bb-coach .bb-coach-title span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 45px;
+  height: 45px;
+  color: var(--violet);
+  background: #efecff;
+  border-radius: 14px;
+}
+.bb-coach h2 { font: 800 19px var(--headline); letter-spacing: -.035em; }
+.bb-coach .bb-coach-title p { color: var(--muted); font-size: 13px; margin-top: 3px; }
+.bb-coach .bb-coach-prompts { flex-wrap: wrap; gap: 7px; }
+.bb-coach .bb-coach-prompts button {
+  border: 1px solid #ded9f6;
+  border-radius: 24px;
+  color: var(--violet);
+  background: #faf9ff;
+  font-size: 14px;
+  font-weight: 650;
+  min-height: 42px;
+  padding: 8px 12px;
+  gap: 4px;
+}
+.bb-coach .bb-coach-prompts button:hover, .bb-coach .bb-coach-prompts button[aria-pressed=true] {
+  color: white;
+  background: var(--violet);
+}
+.bb-coach form { margin-top: 16px; border: 1px solid #dcd8ec; border-radius: 14px; padding: 5px 5px 5px 15px; }
+.bb-coach form:focus-within { box-shadow: 0 0 0 2px #6c5bb8; }
+.bb-coach form input { flex: 1; min-width: 0; font-size: 16px; outline: 0; }
+.bb-coach form input::placeholder { color: #6b707a; font-size: 15px; }
+.bb-coach form button { width: 40px; height: 38px; border-radius: 10px; color: white; background: var(--violet); }
+.bb-coach form button:disabled { color: #716895; background: #edeaf8; cursor: default; }
+.bb-coach .bb-coach-answer {
+  position: relative;
+  margin-top: 12px;
+  padding: 15px 18px;
+  background: #f6f5fd;
+  border-radius: 12px;
+  color: #39345c;
+  line-height: 1.48;
+  font-size: 15px;
+  justify-content: space-between;
+}
+.bb-coach .bb-coach-answer:has(.bb-coach-close) { padding-right: 44px; }
+.bb-coach .bb-coach-answer strong { color: var(--violet); font-size: 14px; overflow-wrap: anywhere; }
+.bb-coach .bb-coach-answer p { margin-top: 3px; }
+.bb-coach .bb-coach-apply {
+  flex: none;
+  background: var(--green);
+  color: white;
+  border-radius: 11px;
+  padding: 10px 15px;
+  font-weight: 700;
+  font-size: 14px;
+  min-height: 42px;
+}
+.bb-coach .bb-coach-apply:hover { background: #105742; }
+.bb-coach .bb-coach-close { position: absolute; right: 5px; top: 5px; width: 36px; height: 36px; }
+@media (max-width: 835px) {
+  .bb-coach .bb-coach-prompts { display: grid; align-items: stretch; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bb-coach .bb-coach-prompts button { border-radius: 12px; font-size: 13px; padding: 8px 6px; }
+  .bb-coach .bb-coach-prompts svg { display: none; }
+  .bb-coach .bb-coach-title p { font-size: 12px; }
+  .bb-coach .bb-coach-answer { align-items: start; flex-direction: column; padding: 14px; }
+  .bb-coach .bb-coach-answer > div { width: 100%; }
+  .bb-coach .bb-coach-apply { max-width: 100%; }
+}

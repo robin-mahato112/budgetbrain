@@ -81,7 +81,7 @@ function plannedEvents(plan, schedules, shifts, today, nextPayday) {
   const through = [addDays(today, 30), nextPayday].filter(Boolean).sort().at(-1);
   const sources = [
     ...schedules.map((row) => ({ ...row, kind: 'schedule' })),
-    ...shifts.map((row) => ({
+    ...shifts.filter((row) => !row.cancelled).map((row) => ({
       ...row, amount: shiftEarnings(row), category: 'Income', kind: 'shift',
       type: 'income', frequency: 'one-time',
     })),
@@ -176,7 +176,7 @@ function guardrail({ balance, today, nextPayday, events, plan, currency }) {
   const actions = {
     setup: 'Set your balance and next payday to check purchases.',
     recovery: 'There is a ' + display(gap) + ' shortfall before payday. Review the earliest unpaid essentials first.',
-    watch: 'Keep flexible spending within ' + display(daily) + ' per day until payday.',
+    watch: 'Splitting the available money after essentials gives ' + display(daily) + ' per day before optional costs.',
     freedom: 'Up to ' + display(available) + ' is available today after planned essentials.',
   };
   const reasons = {
@@ -274,7 +274,10 @@ export function buildForecast(history, options = {}) {
   const balance = reconcileBalance(history, plan, today, timezone);
   const events = plannedEvents(plan, schedules, shifts, today, nextPayday);
   const mode = guardrail({ balance, today, nextPayday, events, plan, currency });
-  const forecast = calendar(balance, events, today);
+  const forecast = {
+    ...calendar(balance, events, today),
+    beforePayday: nextPayday ? events.filter((event) => event.date < nextPayday) : [],
+  };
   const lastUpdatedAt = plan?.balanceAt || null;
   const age = lastUpdatedAt ? now.getTime() - new Date(lastUpdatedAt).getTime() : Infinity;
   const stale = age > 72 * 3600000;

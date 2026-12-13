@@ -2,6 +2,8 @@ import api from './api';
 
 export const budgetService = {
   savePlan: (data) => api.patch('/api/finance/plan', data).then((res) => res.data),
+  setShiftCancelled: ({ id, date }, cancelled) =>
+    api.patch('/api/finance/shifts/' + id + '/status', { expectedDate: date, cancelled }).then(({ data }) => data),
   saveItem: (kind, { id, ...payload }) => (id
     ? api.patch('/api/finance/' + kind + '/' + id, payload)
     : api.post('/api/finance/' + kind, payload)).then((res) => res.data),

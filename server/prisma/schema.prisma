@@ -201,6 +201,7 @@ model Shift {
   hourlyRate Decimal  @db.Decimal(9, 2)
   multiplier Decimal  @db.Decimal(5, 2)
   confirmed  Boolean
+  cancelled  Boolean  @default(false)
   updatedAt  DateTime @updatedAt
 
   @@index([userId, date])
