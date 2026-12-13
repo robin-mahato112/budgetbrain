@@ -11,6 +11,10 @@ export function notFoundHandler(req, res, next) {
 export function errorHandler(error, req, res, next) {
   let normalized = error;
 
+  if (error.type === 'entity.too.large') {
+    normalized = new AppError(413, 'FILE_TOO_LARGE', 'The submitted data exceeds the allowed size.');
+  }
+
   if (error.type === 'entity.parse.failed') {
     normalized = new AppError(400, 'INVALID_JSON', 'Request body contains invalid JSON');
   }
@@ -30,10 +34,10 @@ export function errorHandler(error, req, res, next) {
   const message = normalized.isOperational ? normalized.message : 'An unexpected error occurred';
 
   logger.error({
-    err: normalized,
+    code,
     requestId: req.id,
     userId: req.user?.id,
-    route: req.originalUrl,
+    route: req.originalUrl.split('?')[0],
     statusCode,
   }, 'request failed');
 

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
+import { accountError } from '../services/authService';
 import { useAuth } from '../hooks/useAuth';
 
 export default function Login() {
@@ -26,7 +27,7 @@ export default function Login() {
       await login(form.email, form.password);
       navigate('/');
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to sign in.');
+      setError(accountError(requestError, 'Unable to sign in.'));
     } finally {
       setLoading(false);
     }
@@ -42,9 +43,10 @@ export default function Login() {
         <form className="auth-card" onSubmit={submit}>
           <div><p className="eyebrow">Welcome back</p><h2>Sign in to BudgetBrain</h2><p>Continue to your personal finance dashboard.</p></div>
           {error && <p className="form-error" role="alert">{error}</p>}
-          <Input label="Email address" type="email" value={form.email} onChange={updateField('email')} required />
-          <Input label="Password" type="password" value={form.password} onChange={updateField('password')} required />
+          <Input label="Email address" type="email" autoComplete="email" value={form.email} onChange={updateField('email')} required />
+          <Input label="Password" type="password" autoComplete="current-password" value={form.password} onChange={updateField('password')} required />
           <Button type="submit" disabled={loading}>{loading ? 'Signing in...' : 'Sign in'}</Button>
+          <Link className="text-link" to="/forgot-password">Forgot password?</Link>
           <p className="auth-card__switch">New to BudgetBrain? <Link to="/register">Create an account</Link></p>
           <p className="auth-card__legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></p>
         </form>

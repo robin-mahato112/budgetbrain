@@ -1,3 +1,4 @@
+import { ThemeProvider } from '../context/ThemeContext';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,20 +66,20 @@ describe('input typing regressions', () => {
     expect(email).toHaveValue('robin.mahato@example.com');
   });
 
-  it('keeps payday setup fields editable with spaces and later edits', () => {
+  it('keeps payday setup dates editable with later edits', () => {
     render(<PaydaySetup />);
 
     const payday = screen.getByLabelText('Next payday');
-    fireEvent.change(payday, { target: { value: 'Friday after work' } });
-    expect(payday).toHaveValue('Friday after work');
+    fireEvent.change(payday, { target: { value: '2027-01-20' } });
+    expect(payday).toHaveValue('2027-01-20');
 
-    fireEvent.change(payday, { target: { value: 'Friday' } });
-    expect(payday).toHaveValue('Friday');
+    fireEvent.change(payday, { target: { value: '2027-01-27' } });
+    expect(payday).toHaveValue('2027-01-27');
   });
 
   it('opens the compact account menu from the top bar', () => {
     auth.user = { name: 'Robin Mahato', email: 'robin@example.com' };
-    render(router(<TopNavbar />));
+    render(router(<ThemeProvider><TopNavbar /></ThemeProvider>));
 
     fireEvent.click(screen.getByRole('button', { name: 'Open account menu' }));
     expect(screen.getByRole('menuitem', { name: /Account settings/i })).toBeInTheDocument();

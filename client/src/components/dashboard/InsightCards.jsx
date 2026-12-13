@@ -1,22 +1,23 @@
 import { Landmark, ListChecks, Shield, Waves } from 'lucide-react';
 import { useFinance } from '../../hooks/useFinance';
-import { formatCurrency } from '../../utils/formatCurrency';
+import { cash } from '../planning/display';
 import Card from '../common/Card';
 
 export default function InsightCards() {
   const { insights } = useFinance();
   if (!insights) return null;
-  const mode = insights.moneyMode || {};
-
+  const mode = insights.moneyMode;
+  const linked = insights.linkedBalance != null;
   const cards = [
-    { label: 'Demo Bank Status', value: insights.demoBank?.connected ? 'Connected' : 'Not connected', detail: insights.demoBank?.message || 'Connect demo bank or import CSV', icon: Landmark },
-    { label: 'Protected Essentials', value: formatCurrency(mode.protectedMoney || 0), detail: 'protected before payday', icon: Shield },
+    linked ? { label: 'Bank balance', value: cash(insights.linkedBalance), detail: 'Last linked account balance', icon: Landmark }
+      : { label: 'Demo Bank Status', value: insights.demoBank?.connected ? 'Connected' : 'Not connected', detail: insights.demoBank?.message, icon: Landmark },
+    { label: 'Protected Essentials', value: mode?.status === 'setup' ? 'Pending' : cash(mode?.protectedMoney), detail: 'Due before payday', icon: Shield },
     { label: 'Money Pressure', value: insights.moneyPressure?.level || 'Not Ready', detail: insights.moneyPressure?.reason || 'Setup needed', icon: Waves },
-    { label: 'Recent Transactions', value: String(insights.importedTransactions || 0), detail: 'imported or synced', icon: ListChecks },
+    { label: 'Recent Transactions', value: String(insights.transactionCount ?? 0), detail: 'All entries this month', icon: ListChecks },
   ];
 
   return (
-    <section className="insight-grid" aria-label="Monthly transaction insights">
+    <section className="insight-grid plan-insights" aria-label="Monthly transaction insights">
       {cards.map(({ label, value, detail, icon: Icon }) => (
         <Card className="insight-card" key={label}>
           <Icon size={18} />

@@ -1,3 +1,4 @@
+import { purgeExpiredPreviews } from './controllers/documentController.js';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
@@ -5,6 +6,9 @@ import { connectDatabase, disconnectDatabase } from './lib/prisma.js';
 
 const start = async () => {
   await connectDatabase();
+  const expirePreviews = () => purgeExpiredPreviews().catch(() => logger.warn('Failed to expire document previews'));
+  await expirePreviews();
+  setInterval(expirePreviews, 60 * 60 * 1000).unref();
   const server = createApp().listen(env.PORT, () => {
     logger.info({ port: env.PORT }, 'BudgetBrain API started');
   });

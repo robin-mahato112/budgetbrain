@@ -49,6 +49,7 @@ const finance = {
     { id: '2', date: '2 Jun', merchant: 'Salary', category: 'Income', type: 'income', amount: 1400 },
   ],
   importTransactions: vi.fn(),
+  savePlan: vi.fn(),
   refreshTransactions: vi.fn(),
   connectDemoBank: vi.fn(),
   disconnectDemoBank: vi.fn(),
@@ -120,9 +121,10 @@ describe('portfolio upgrade UI', () => {
     });
     budgetService.quickAddPreview.mockReset().mockResolvedValue({
       id: 'doc-1',
+      extractionStatus: 'QUICK_ADD',
       kind: 'quick_add',
       extractedData: {
-        items: [{ description: 'Lunch', merchant: 'Lunch', amount: 25, category: 'Dining', occurredAt: '2026-06-27' }],
+        items: [{ description: 'Lunch', merchant: 'Lunch', amount: 25, category: 'Dining', type: 'expense', occurredAt: '2026-06-27' }],
       },
     });
     budgetService.uploadDocument.mockReset().mockResolvedValue({
@@ -248,17 +250,21 @@ describe('portfolio upgrade UI', () => {
     expect(screen.getAllByText('Needs review').length).toBeGreaterThan(0);
   });
 
-  it('renders low-effort income setup options and saves quick main income', async () => {
+  it('saves the plan without creating a posted transaction', async () => {
+    finance.insights.demoBank = { connected: false };
+    finance.insights.forecast = { today: '2026-06-01' };
+    finance.savePlan.mockResolvedValue({ ok: true });
     render(<PaydaySetup />);
     expect(screen.getByText('Upload payslip')).toBeInTheDocument();
     expect(screen.getByText('Payday basics')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Current balance'), { target: { value: '900' } });
     fireEvent.change(screen.getByLabelText('Expected pay amount'), { target: { value: '1400' } });
-    fireEvent.change(screen.getByLabelText('Next payday'), { target: { value: 'Friday' } });
+    fireEvent.change(screen.getByLabelText('Next payday'), { target: { value: '2026-06-05' } });
     fireEvent.click(screen.getByRole('button', { name: /save payday setup/i }));
-    await waitFor(() => expect(budgetService.createTransaction).toHaveBeenCalledWith(expect.objectContaining({
-      amount: 1400,
-      type: 'income',
-    })));
+    await waitFor(() => expect(finance.savePlan).toHaveBeenCalledWith({
+      balance: 900, payAmount: 1400, nextPayday: '2026-06-05', confidence: 'expected', frequency: 'weekly',
+    }));
+    expect(budgetService.createTransaction).not.toHaveBeenCalled();
   });
 
   it('previews and edits AI-detected quick-add fields before saving', async () => {

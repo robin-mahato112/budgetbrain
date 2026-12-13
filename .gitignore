@@ -12,3 +12,6 @@ server/data.json.tmp
 coverage/
 .env.*
 !**/.env.example
+
+playwright-report/
+test-results/

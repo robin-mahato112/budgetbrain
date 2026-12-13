@@ -1,52 +1,41 @@
-# BudgetBrain Architecture
+# BudgetBrain architecture
 
-BudgetBrain is a Payday Guardrail + Money Pressure app. Banking apps show your balance, but your balance is not the same as spendable money. BudgetBrain protects essentials first, then shows what is safe to spend before payday.
+The React application displays a forecast calculated by the Express API. PostgreSQL stores account data through Prisma. The forecast, purchase checker and Mini Guard work without external accounts.
 
-```text
-React Client
-  |
-  | REST API calls
-  v
-Express Backend
-  |
-  | Prisma ORM
-  v
-PostgreSQL Database
+```mermaid
+flowchart TD
+    UI["React and Vite"] --> API["Express API"]
+    API --> Data["Prisma and PostgreSQL"]
+    API --> Engine["Payday forecast"]
+    API --> Parser["Local extraction and OCR"]
+    API --> Optional["Optional providers"]
+    Optional --> Basiq["Basiq bank consent and sync"]
+    Optional --> Resend["Resend account emails"]
+    Optional --> Groq["Groq explanations and chat"]
 ```
 
-## Backend Services
+## Access and refresh
 
-- Auth Service: registration, login, JWT authentication and sensitive account actions.
-- Income / Payday Service: balance, payday, pay amount, frequency and confidence setup.
-- Protected Essentials Service: detects rent, food basics, transport, bills, insurance, subscriptions and debt repayments.
-- Transaction Service: manual entries, CSV import, search, validation and category cleanup.
-- Demo Bank Provider: portfolio-only mock provider that returns demo balances and transactions.
-- Bank Sync Service: provider interface for connect, sync, balances, transactions and disconnect.
-- Safe-to-Spend Engine: backend source of truth for protected money, safe-to-spend, recovery gap, money mode and confidence.
-- Money Pressure Engine: Low, Medium, High and Critical pressure levels with one calm next action.
-- AI Explanation Service: Groq-powered explanation/action summaries from safe financial summaries only.
-- Document Extraction Service: receipt, payslip and bill extraction preview with user confirmation.
-- Privacy / Export / Delete Service: user-owned data export, clearing and account deletion.
+- [ProtectedRoute](../client/src/routes/ProtectedRoute.jsx) mounts a [finance provider](../client/src/context/FinanceContext.jsx) keyed by account ID. It loads insights and recent transactions after sign-in and cancels outstanding refreshes on unmount. A failed refresh clears the displayed figures.
+- The [API](../server/app.js) authenticates protected routes, validates inputs and scopes queries to the signed-in user. The [session check](../server/middleware/auth.js) compares the token with the stored session version. The health endpoint performs a database query.
+- The [ledger](../server/controllers/ledgerController.js) paginates and searches independently. [Insights](../server/services/insights.js) read a consistent database snapshot and include the history required for balance reconciliation, trends and recurring charges, independent of the displayed page.
 
-## External Services
+## Forecast
 
-Groq API:
+The [forecast engine](../server/services/forecast.js) uses integer cents and calendar days in the account time zone.
 
-- Used only for small AI explanations and action summaries.
-- Does not calculate financial truth.
-- Receives safe financial summaries only.
+1. Start with the active balance snapshot. Apply subsequent personal transactions through today, excluding bank rows already reflected in the snapshot.
+2. Expand [recurrences](../server/services/calendar.js). Keep overdue unpaid costs due. Count confirmed income and essential expenses strictly before the next payday. On a shared date, reserve expenses first.
+3. Find the lowest running balance, including the starting balance. Its positive part is available today. Its negative part, expressed as a positive amount, is the recovery gap. Divide the available cents by the days remaining and round down for the daily limit.
+4. The Planner also includes optional expenses. It shows confirmed and estimated balances at 7, 14 and 30 days. A [purchase check](../server/services/financialContextService.js) simulates a deduction without posting a transaction.
 
-Gemini / OCR:
+A missing balance or next payday leaves the guardrail in setup mode. A missing bill cannot be reserved automatically. The user needs to review the schedule before relying on the result.
 
-- Used only for receipt, payslip, bill and document extraction.
-- User confirms extracted data before saving.
+## Integrations
 
-Future Open Banking Provider:
+- [Smart Add](../server/controllers/documentController.js) parses text locally. [OCR](../server/services/localOcrService.js) uses Poppler and Tesseract on the API host. The user checks an editable preview before any entry or bill is saved.
+- [Bank connections](BANK_SYNC.md) support fictional scenarios or a manually synced Basiq account. The [account lock](../server/services/bankLock.js) serialises competing bank changes, plan updates and document confirmations per user.
+- [Account mail](../server/services/accountMail.js) sends verification and password reset links through Resend when configured. Planner reminders appear in the app.
+- [AI endpoints](../server/controllers/chatController.js) check opt-in and configuration before reserving quota. Explanations use aggregate values from the same calculation as the dashboard. The chat endpoint also sends the submitted text and recent conversation to Groq. Generated text never sets a balance.
 
-- Not implemented now.
-- Demo Bank simulates this for portfolio/demo review.
-- A future provider can replace the mock provider behind the same Bank Sync Service interface.
-
-## Architecture Rule
-
-Backend calculations are the source of truth. AI explains backend results but does not decide financial values.
+See [data design](DATA_DESIGN.md), [request sequences](SSD.md) and [user flows](USER_FLOW.md).

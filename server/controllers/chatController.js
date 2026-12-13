@@ -1,6 +1,7 @@
 import { AppError } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
-import { buildAiFinancialContext, buildMonthlyInsights, monthBounds } from '../services/financialContextService.js';
+import { loadInsights } from '../services/insights.js';
+import { buildAiFinancialContextFromInsights } from '../services/financialContextService.js';
 import { assertAiConfigured, createGroqChatCompletion } from '../services/groqService.js';
 import { getAiUsage, recordAiTokens, reserveAiRequest } from '../services/usageService.js';
 
@@ -19,7 +20,7 @@ const mapMessage = (message) => ({
 });
 
 export async function sendMessage(req, res) {
-  assertAiConfigured();
+  checkAi(req.user);
   const { message, chatId } = req.body;
   let chat;
 
@@ -34,7 +35,7 @@ export async function sendMessage(req, res) {
   }
 
   await reserveAiRequest(req.user.id);
-  const context = await getUserFinancialContext(req.user.id);
+  const context = await getUserFinancialContext(req.user);
   const history = [
     { role: 'system', content: context },
     ...chat.messages.reverse().map(mapMessage),
@@ -106,9 +107,9 @@ export async function usageStatus(req, res) {
 }
 
 export async function monthlySummary(req, res) {
-  assertAiConfigured();
+  checkAi(req.user);
   await reserveAiRequest(req.user.id);
-  const context = await getUserFinancialContext(req.user.id);
+  const context = await getUserFinancialContext(req.user);
 
   let completion;
   try {
@@ -135,9 +136,9 @@ export async function monthlySummary(req, res) {
 }
 
 export async function actionPlan(req, res) {
-  assertAiConfigured();
+  checkAi(req.user);
   await reserveAiRequest(req.user.id);
-  const context = await getUserFinancialContext(req.user.id);
+  const context = await getUserFinancialContext(req.user);
 
   let completion;
   try {
@@ -164,20 +165,9 @@ export async function actionPlan(req, res) {
 }
 
 export async function explainSafeToSpend(req, res) {
-  assertAiConfigured();
+  checkAi(req.user);
   await reserveAiRequest(req.user.id);
-  const { insights } = await getUserFinancialInsights(req.user.id);
-  const safeSummary = [
-    `Mode: ${insights.moneyMode.name}`,
-    `Current balance: ${insights.moneyMode.currentBalance.toFixed(2)}`,
-    `Confirmed income before payday: 0.00`,
-    `Protected money before payday: ${insights.moneyMode.protectedMoney.toFixed(2)}`,
-    `Safe to spend: ${insights.moneyMode.guiltFreeSpending.toFixed(2)}`,
-    `Recovery gap: ${insights.moneyMode.recoveryGap.toFixed(2)}`,
-    `Next payday: ${insights.moneyMode.nextPayday}`,
-    `Confidence: ${insights.confidence.level}`,
-  ].join('\n');
-
+  const safeSummary = await getUserFinancialContext(req.user);
   let completion;
   try {
     completion = await createGroqChatCompletion({
@@ -202,33 +192,13 @@ export async function explainSafeToSpend(req, res) {
   res.json({ explanation, usage: await getAiUsage(req.user.id) });
 }
 
-async function getUserFinancialContext(userId) {
-  const { insights } = await getUserFinancialInsights(userId);
-  return buildAiFinancialContext(insights.transactionsForAi, insights.optionsForAi);
+function checkAi(user) {
+  if (user.preferences.allowAiFinancialSummary !== true) {
+    throw new AppError(403, 'AI_OPT_OUT', 'Enable AI explanations in Settings before requesting a summary.');
+  }
+  assertAiConfigured();
 }
 
-async function getUserFinancialInsights(userId) {
-  const { start, end } = monthBounds();
-  const previousStart = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 1));
-  const [transactions, previousTransactions, debts, goals] = await Promise.all([
-    prisma.transaction.findMany({
-      where: { userId, occurredAt: { gte: start, lt: end } },
-      orderBy: { occurredAt: 'desc' },
-      take: 200,
-    }),
-    prisma.transaction.findMany({
-      where: { userId, occurredAt: { gte: previousStart, lt: start } },
-      take: 200,
-    }),
-    prisma.debt.findMany({ where: { userId } }),
-    prisma.savingsGoal.findMany({ where: { userId } }),
-  ]);
-  const optionsForAi = { previousTransactions, debts, goals };
-  return {
-    insights: {
-      ...buildMonthlyInsights(transactions, optionsForAi),
-      transactionsForAi: transactions,
-      optionsForAi,
-    },
-  };
+async function getUserFinancialContext(user) {
+  return buildAiFinancialContextFromInsights(await loadInsights(user));
 }

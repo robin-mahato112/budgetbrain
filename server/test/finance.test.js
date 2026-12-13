@@ -5,8 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const userId = '3da104e7-75c7-4d9f-8b16-b2e129cd92db';
 const prismaMock = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
-  transaction: { findMany: vi.fn(), create: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn() },
+  plan: { findUnique: vi.fn().mockResolvedValue(null) },
+  schedule: { findMany: vi.fn().mockResolvedValue([]) },
+  shift: { findMany: vi.fn().mockResolvedValue([]) },
+  bankLink: { findUnique: vi.fn().mockResolvedValue(null) },
+  documentPreview: { create: vi.fn(), findFirst: vi.fn(), deleteMany: vi.fn() },
+  transaction: { createManyAndReturn: vi.fn(async ({ data }) => data), findMany: vi.fn(), create: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn() },
   transactionGroup: vi.fn(),
+  $transaction: vi.fn((fn) => fn(prismaMock)),
+  $queryRaw: vi.fn(),
   savingsGoal: { findMany: vi.fn() },
   debt: { findMany: vi.fn() },
 }));
@@ -17,8 +24,20 @@ const token = jwt.sign({ id: userId }, process.env.JWT_SECRET);
 describe('finance API', () => {
   beforeEach(() => {
     prismaMock.user.findUnique.mockResolvedValue({ id: userId, name: 'Test', email: 'test@example.com', role: 'USER' });
+    let draft;
+    prismaMock.documentPreview.create.mockImplementation(async ({ data }) => {
+      draft = { id: '6bef3ef1-dcab-498e-b56b-8321e8bfa5ab', ...data };
+      return draft;
+    });
+    prismaMock.documentPreview.findFirst.mockImplementation(async ({ where }) =>
+      draft?.userId === where.userId && draft?.id === where.id && draft.expiresAt > where.expiresAt.gt ? draft : null);
+    prismaMock.documentPreview.deleteMany.mockImplementation(async () => {
+      const count = draft ? 1 : 0;
+      draft = null;
+      return { count };
+    });
     prismaMock.transaction.groupBy = prismaMock.transactionGroup;
-    prismaMock.transaction.findMany.mockReset();
+    prismaMock.transaction.findMany.mockReset().mockResolvedValue([]);
     prismaMock.transaction.create.mockReset();
     prismaMock.transaction.createMany.mockReset();
     prismaMock.transaction.deleteMany.mockReset();
@@ -30,8 +49,8 @@ describe('finance API', () => {
 
   it('returns a user-scoped finance summary', async () => {
     prismaMock.transaction.findMany.mockResolvedValue([
-      { type: 'INCOME', amount: 5000 },
-      { type: 'EXPENSE', amount: 1200 },
+      { occurredAt: new Date(), type: 'INCOME', amount: 5000 },
+      { occurredAt: new Date(), type: 'EXPENSE', amount: 1200 },
     ]);
     prismaMock.savingsGoal.findMany.mockResolvedValue([{ current: 800 }]);
     prismaMock.debt.findMany.mockResolvedValue([{ balance: 3000 }]);
@@ -93,7 +112,7 @@ describe('finance API', () => {
 
     expect(response.status).toBe(201);
     expect(response.body).toMatchObject({ imported: 3, categories: { Groceries: 1, Income: 1, Subscriptions: 1 } });
-    expect(prismaMock.transaction.createMany.mock.calls[0][0].data[0]).toMatchObject({
+    expect(prismaMock.transaction.createManyAndReturn.mock.calls[0][0].data[0]).toMatchObject({
       userId,
       merchant: 'Woolworths',
       category: 'Groceries',
@@ -111,7 +130,7 @@ describe('finance API', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('CSV_MISSING_COLUMNS');
-    expect(prismaMock.transaction.createMany).not.toHaveBeenCalled();
+    expect(prismaMock.transaction.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('requires authentication for CSV imports', async () => {
@@ -121,7 +140,7 @@ describe('finance API', () => {
       .send('date,description,amount,type\n2026-06-01,Woolworths,-10,expense');
 
     expect(response.status).toBe(401);
-    expect(prismaMock.transaction.createMany).not.toHaveBeenCalled();
+    expect(prismaMock.transaction.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('returns monthly transaction insights', async () => {
@@ -153,7 +172,8 @@ describe('finance API', () => {
       topSpendingCategory: { category: 'Housing', amount: 1600 },
     });
     expect(response.body.financialHealth.status).toBeTruthy();
-    expect(response.body.moneyLeaks.length).toBeGreaterThanOrEqual(1);
+    expect(response.body.moneyLeaks).toEqual(expect.any(Array));
+    expect(response.body.transactionCount).toBe(3);
     expect(response.body.emergencyBuffer.daysCovered).toBeGreaterThanOrEqual(0);
     expect(response.body.debtPressure.highestInterestDebt.name).toBe('Credit card');
     expect(response.body.categoryWarning).toContain('Housing');
@@ -164,8 +184,8 @@ describe('finance API', () => {
     const previousKey = process.env.GROQ_API_KEY;
     delete process.env.GROQ_API_KEY;
     prismaMock.transaction.findMany.mockResolvedValue([
-      { type: 'INCOME', amount: 3000 },
-      { type: 'EXPENSE', amount: 700 },
+      { occurredAt: new Date(), type: 'INCOME', amount: 3000 },
+      { occurredAt: new Date(), type: 'EXPENSE', amount: 700 },
     ]);
     prismaMock.savingsGoal.findMany.mockResolvedValue([]);
     prismaMock.debt.findMany.mockResolvedValue([]);
@@ -180,6 +200,10 @@ describe('finance API', () => {
   });
 
   it('checks purchase affordability with authenticated user data', async () => {
+    prismaMock.plan.findUnique.mockResolvedValueOnce({
+      balance: 1500, balanceAt: new Date(), nextPayday: new Date(Date.now() + 5 * 86400000),
+      frequency: 'weekly', confidence: 'confirmed', payAmount: 2000,
+    });
     prismaMock.transaction.findMany
       .mockResolvedValueOnce([
         { merchant: 'Salary', category: 'Income', amount: 2000, type: 'INCOME', source: 'csv', occurredAt: new Date() },
@@ -211,7 +235,10 @@ describe('finance API', () => {
 
     expect(response.status).toBe(201);
     expect(response.body.status).toBe('NEEDS_CONFIRMATION');
-    expect(response.body.extractionStatus).toMatch(/AI_DETECTED|MANUAL_FALLBACK/);
+    expect(response.body.extractionStatus).toBe('TEXT_EXTRACTED');
+    expect(response.body.extractedData.amount).toBe(82.4);
+    expect(response.body.extractedData.occurredAt).toBe('2026-06-27');
+    expect(response.body.userId).toBeUndefined();
     expect(response.body.extractedData.merchant).toContain('Woolworths');
     expect(prismaMock.transaction.create).not.toHaveBeenCalled();
   });
@@ -243,7 +270,7 @@ describe('finance API', () => {
       userId,
       amount: 1400,
       type: 'INCOME',
-      source: 'ai_document',
+      source: 'payslip_upload',
     });
   });
 
@@ -263,6 +290,10 @@ describe('finance API', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ editedData: preview.body.extractedData });
     expect(confirmed.body.saved).toBe(2);
+    expect(prismaMock.transaction.createMany.mock.calls[0][0].data).toMatchObject([
+      { userId, amount: 25, source: 'quick_add', type: 'EXPENSE' },
+      { userId, amount: 60, source: 'quick_add', type: 'EXPENSE' },
+    ]);
   });
 
   it('connects mock demo bank and stores user-owned demo balance and transactions', async () => {

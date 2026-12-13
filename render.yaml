@@ -1,10 +1,11 @@
 services:
   - type: web
     name: budgetbrain-api
-    runtime: node
+    runtime: docker
     rootDir: server
-    buildCommand: npm ci && npm run db:deploy
-    startCommand: npm start
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    preDeployCommand: npm run db:deploy
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV

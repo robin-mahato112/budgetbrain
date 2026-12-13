@@ -8,11 +8,13 @@ import Card from '../common/Card';
 export default function DemoBankPanel() {
   const { insights, connectDemoBank, disconnectDemoBank } = useFinance();
   const [scenarios, setScenarios] = useState([]);
-  const [scenario, setScenario] = useState('freedom');
+  const [selection, setSelection] = useState('');
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const connected = insights?.demoBank?.connected;
+  const activeScenario = scenarios.find((item) => item.label === insights?.demoBank?.scenarioLabel);
+  const scenario = selection || activeScenario?.id || 'freedom';
 
   useEffect(() => {
     let active = true;
@@ -48,6 +50,8 @@ export default function DemoBankPanel() {
     setStatus('Demo bank disconnected. Sample transactions were removed.');
   };
 
+  if (insights?.linkedBalance != null) return null;
+
   return (
     <Card className="demo-bank-card">
       <div className="card-heading">
@@ -58,14 +62,15 @@ export default function DemoBankPanel() {
         <Landmark size={20} />
       </div>
       <p>This is demo bank data for portfolio/testing only. No real bank account is connected.</p>
+      <p>Earlier entries are hidden during the demo. Anything you add or import stays in your ledger after you disconnect.</p>
       <div className="demo-bank-controls">
         <label>
           Choose demo scenario
-          <select value={scenario} onChange={(event) => setScenario(event.target.value)}>
+          <select value={scenario} disabled={loading} onChange={(event) => setSelection(event.target.value)}>
             {scenarios.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
-        <Button type="button" icon={RefreshCw} onClick={sync} disabled={loading}>
+        <Button type="button" icon={RefreshCw} onClick={sync} disabled={loading || !scenarios.length}>
           {loading ? 'Syncing...' : connected ? 'Sync Demo Bank' : 'Connect Demo Bank'}
         </Button>
         {connected && (

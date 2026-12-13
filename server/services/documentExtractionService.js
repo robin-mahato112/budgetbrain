@@ -1,205 +1,123 @@
 import { AppError } from '../lib/errors.js';
-import { randomUUID } from 'node:crypto';
-import { env } from '../config/env.js';
-import { geminiStatus } from './geminiService.js';
+import { addDays, asDay } from './calendar.js';
+import { readDocument } from './localOcrService.js';
 import { categorizeTransaction } from './transactionImportService.js';
 
-const maxBytes = env.MAX_UPLOAD_SIZE_MB * 1024 * 1024;
-const allowedTypes = new Set(['image/png', 'image/jpeg', 'application/pdf', 'text/plain', 'text/csv']);
-const pendingDocuments = new Map();
+const kinds = ['receipt', 'payslip', 'bill', 'invoice', 'screenshot'];
+const amountToken = /(?:\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.\d{1,2})?(?![\d/-]|[.,]\d)/;
+const currency = new RegExp('(?:\\$|\\b(?:AUD|USD|NZD)\\s+)\\s*(' + amountToken.source + ')', 'i');
+const amount = (value) => Number(value.replaceAll(',', ''));
+const normalise = (value) => value.replace(/\s+/g, ' ').trim().slice(0, 120);
 
-export function uploadAndExtract({ userId, fileName, mimeType, size, kind, contentText = '' }) {
-  if (!env.UPLOADS_ENABLED) {
-    throw new AppError(503, 'UPLOADS_DISABLED', 'Uploads are currently disabled.');
-  }
-  if (!allowedTypes.has(mimeType)) {
-    throw new AppError(400, 'UNSUPPORTED_FILE_TYPE', 'Upload a PNG, JPG, JPEG, PDF, CSV, or plain text file');
-  }
-  if (size > maxBytes) {
-    throw new AppError(413, 'FILE_TOO_LARGE', 'Uploads must be 5MB or smaller');
-  }
-
-  const documentKind = normalizeKind(kind || inferKind(fileName, contentText));
-  const ocr = geminiStatus();
-  const extractedData = extractData(documentKind, `${fileName || ''}\n${contentText || ''}`);
-  const document = {
-    id: randomUUID(),
-    userId,
-    fileName: String(fileName || 'uploaded-document').slice(0, 160),
-    mimeType,
-    size,
-    kind: documentKind,
-    status: 'NEEDS_CONFIRMATION',
-    extractionStatus: ocr.configured ? 'AI_DETECTED' : 'MANUAL_FALLBACK',
-    extractionMessage: ocr.message,
-    extractedData: { ...extractedData, aiDetected: ocr.configured },
-    createdAt: new Date().toISOString(),
-  };
-  pendingDocuments.set(document.id, document);
-  return publicDocument(document);
+function labeledAmount(text, labels) {
+  // An explicit amount label wins over dates, receipt IDs, subtotals and tax amounts.
+  const pattern = new RegExp('\\b(?:' + labels + ')\\b[ \\t:=-]*(?:(?:AUD|USD|NZD)\\s*)?\\$?\\s*(' + amountToken.source + ')', 'ig');
+  const values = [...text.matchAll(pattern)];
+  return values.length ? amount(values.at(-1)[1]) : null;
 }
 
-export function parseQuickAddText(userId, text) {
-  const source = String(text || '').trim();
-  if (!source) throw new AppError(400, 'EMPTY_QUICK_ADD', 'Enter a sentence to scan');
-  const incomeMatch = source.match(/(?:got paid|paid|received|earned)\s+\$?\s*(\d+(?:\.\d{1,2})?)\s+(?:from|at|for)?\s*([a-z][a-z\s]{1,60})/i);
-  if (incomeMatch) {
-    const sourceName = incomeMatch[2].replace(/\btoday\b|\byesterday\b|\btomorrow\b|\.$/gi, '').trim();
-    return storeQuickAdd(userId, source, [{
-      merchant: titleCase(sourceName),
-      amount: Number(incomeMatch[1]),
-      category: 'Income',
-      type: 'income',
-      occurredAt: new Date().toISOString().slice(0, 10),
-      description: titleCase(sourceName),
-      aiDetected: true,
-    }]);
-  }
-  const matches = source.split(/\s+and\s+|,/i)
-    .map((part) => part.match(/\$?\s*(\d+(?:\.\d{1,2})?)\s+(?:on|for)?\s*([a-z][a-z\s]{1,40})/i))
-    .filter(Boolean);
-  const items = matches.length ? matches.map((match) => {
-    const description = match[2].replace(/\btoday\b|\byesterday\b|\btomorrow\b|\.$/gi, '').trim();
-    return ({
-    merchant: titleCase(description),
-    amount: Number(match[1]),
-    category: categorizeTransaction(description, 'expense'),
-    type: 'expense',
-    occurredAt: new Date().toISOString().slice(0, 10),
-    description: titleCase(description),
-    aiDetected: true,
-  });
-  }) : [{
-    merchant: 'Detected expense',
-    amount: extractAmount(source) || 0,
-    category: categorizeTransaction(source, 'expense'),
-    type: 'expense',
-    occurredAt: new Date().toISOString().slice(0, 10),
-    description: source.slice(0, 160),
-    aiDetected: true,
-  }];
-
-  return storeQuickAdd(userId, source, items);
+function total(text) {
+  const labeled = labeledAmount(text, 'grand total|total due|amount due|balance due|total payable|amount paid|total paid')
+    ?? labeledAmount(text, '(?<!sub )total');
+  if (labeled !== null) return labeled;
+  const values = [...text.matchAll(new RegExp(currency, 'gi'))];
+  return values.length === 1 ? amount(values[0][1]) : null;
 }
 
-function storeQuickAdd(userId, source, items) {
-  const document = {
-    id: randomUUID(),
-    userId,
-    fileName: 'quick-add.txt',
-    mimeType: 'text/plain',
-    size: source.length,
-    kind: 'quick_add',
-    status: 'NEEDS_CONFIRMATION',
-    extractedData: { items },
-    createdAt: new Date().toISOString(),
-  };
-  pendingDocuments.set(document.id, document);
-  return publicDocument(document);
+function dateInText(text, preferred, requireLabel = false) {
+  const datePattern = /\b(\d{4}-\d{2}-\d{2}|\d{1,2}[/.]\d{1,2}[/.]\d{4})\b/;
+  const keyLine = text.split(/\r?\n/).find((line) => preferred.test(line) && datePattern.test(line));
+  if (!keyLine && requireLabel) return '';
+  const value = (keyLine || text).match(datePattern)?.[1];
+  if (!value) return '';
+  if (value.includes('-')) return asDay(value) || '';
+  const [day, month, year] = value.split(/[/.]/);
+  return asDay([year, month.padStart(2, '0'), day.padStart(2, '0')].join('-')) || '';
 }
 
-export function getPendingDocument(userId, id) {
-  const document = pendingDocuments.get(id);
-  if (!document || document.userId !== userId) throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Uploaded document not found');
-  return document;
+function nameInText(text) {
+  const lines = text.split(/\r?\n/).map(normalise);
+  const tagged = lines.find((line) => /^(employer|provider|merchant|supplier)\s*:/i.test(line));
+  if (tagged) return tagged.split(':').slice(1).join(':').trim();
+  return lines.find((line) => /\p{L}/u.test(line)
+    && !/[$@]|\d{5,}|\b(invoice|payslip|receipt|date|gross|net|total|payment|bill|tax|amount|due|period|account|abn)\b/i.test(line)) || '';
 }
 
-export function deletePendingDocument(userId, id) {
-  getPendingDocument(userId, id);
-  pendingDocuments.delete(id);
-}
-
-export function listPendingDocuments(userId) {
-  return [...pendingDocuments.values()].filter((document) => document.userId === userId).map(publicDocument);
-}
-
-export function publicDocument(document) {
-  const { userId, ...safe } = document;
-  return safe;
-}
-
-function normalizeKind(kind) {
-  return ['receipt', 'payslip', 'bill', 'screenshot', 'invoice', 'quick_add'].includes(kind) ? kind : 'receipt';
-}
-
-function inferKind(fileName, text) {
-  const value = `${fileName || ''} ${text || ''}`.toLowerCase();
-  if (/pay\s*slip|payslip|gross|net pay|tax withheld/.test(value)) return 'payslip';
-  if (/bill|due|invoice|provider/.test(value)) return 'bill';
-  return 'receipt';
-}
-
-function extractData(kind, source) {
+export function extractFields(kind, text) {
+  const name = nameInText(text);
   if (kind === 'payslip') {
-    const netPay = extractLabeledAmount(source, ['net pay', 'net']) || extractAmount(source) || 0;
-    const grossPay = extractLabeledAmount(source, ['gross pay', 'gross']) || netPay;
-    const taxWithheld = extractLabeledAmount(source, ['tax withheld', 'tax']) || 0;
     return {
-      aiDetected: true,
-      employer: extractName(source) || 'Detected employer',
-      payDate: extractDate(source),
-      payPeriod: '',
-      grossPay,
-      taxWithheld,
-      netPay,
-      hoursWorked: null,
-      hourlyRate: null,
-      superannuation: null,
-      type: 'income',
-      category: 'Income',
-      description: 'AI detected payslip income',
+      employer: name, payDate: dateInText(text, /pay(?:ment)? date|date paid/i),
+      netPay: labeledAmount(text, 'net pay|net amount|take.home pay|net salary|net'),
+      grossPay: labeledAmount(text, 'gross pay|gross'), taxWithheld: labeledAmount(text, 'tax withheld|payg|tax'),
+      type: 'income', category: 'Income',
     };
   }
+  const category = categorizeTransaction(name, 'expense');
   if (kind === 'bill' || kind === 'invoice') {
+    const isPaid = /\b(paid in full|payment received|status:\s*paid)\b/i.test(text);
     return {
-      aiDetected: true,
-      provider: extractName(source) || 'Detected provider',
-      dueDate: extractDate(source),
-      amountDue: extractAmount(source) || 0,
-      category: categorizeTransaction(source, 'expense'),
-      recurring: /monthly|weekly|recurring/i.test(source),
-      paymentStatus: /paid/i.test(source) ? 'paid' : 'due',
-      type: 'expense',
-      description: 'AI detected bill',
+      provider: name, amountDue: total(text),
+      dueDate: dateInText(text, isPaid ? /\bpaid\b|payment date/i : /\bdue\b/i, true),
+      frequency: text.match(/\b(fortnightly|weekly|monthly)\b/i)?.[0].toLowerCase() || 'one-time',
+      paymentStatus: isPaid ? 'paid' : 'due',
+      type: 'expense', category: ['Other', 'Uncategorised'].includes(category) ? 'Bills' : category,
     };
   }
   return {
-    aiDetected: true,
-    merchant: extractName(source) || 'Detected merchant',
-    occurredAt: extractDate(source),
-    amount: extractAmount(source) || 0,
-    category: categorizeTransaction(source, 'expense'),
-    description: 'AI detected expense',
-    paymentType: /visa|mastercard|card/i.test(source) ? 'Card' : '',
-    type: 'expense',
+    merchant: name, occurredAt: dateInText(text, /date/i), amount: total(text),
+    type: 'expense', category,
   };
 }
 
-function extractAmount(text) {
-  const match = String(text).match(/\$?\s*(\d+(?:\.\d{1,2})?)/);
-  return match ? Number(match[1]) : null;
+export async function uploadAndExtract({ fileName, mimeType, kind, data }) {
+  const { text, status } = await readDocument(data, mimeType);
+  const documentKind = kind || (/net pay|payslip/i.test(text) ? 'payslip' : /bill|invoice|amount due/i.test(text) ? 'bill' : 'receipt');
+  if (!kinds.includes(documentKind)) throw new AppError(400, 'INVALID_KIND', 'Choose a supported document type.');
+  const messages = {
+    MANUAL_FALLBACK: 'No readable text was found. Enter the details manually.',
+    TEXT_EXTRACTED: 'Review the suggested details, especially the amount and date.',
+    OCR_EXTRACTED: 'Local OCR can misread a scan. Check each field before confirming.',
+  };
+  return {
+    kind: documentKind, mimeType, fileName: String(fileName || 'Document').slice(0, 160),
+    extractionStatus: status, extractionMessage: messages[status],
+    extractedData: extractFields(documentKind, text),
+  };
 }
 
-function extractLabeledAmount(text, labels) {
-  for (const label of labels) {
-    const match = String(text).match(new RegExp(`${label}\\s*:?\\s*\\$?\\s*(\\d+(?:\\.\\d{1,2})?)`, 'i'));
-    if (match) return Number(match[1]);
+export function parseQuickAddText(text, today) {
+  if (typeof text !== 'string' || !text.trim() || text.length > 1000) {
+    throw new AppError(400, 'EMPTY_QUICK_ADD', 'Enter a sentence of up to 1,000 characters.');
   }
-  return null;
-}
-
-function extractDate(text) {
-  const iso = String(text).match(/\d{4}-\d{2}-\d{2}/);
-  if (iso) return iso[0];
-  return new Date().toISOString().slice(0, 10);
-}
-
-function extractName(text) {
-  const words = String(text).split(/\r?\n|,|\s{2,}/).map((item) => item.trim()).filter(Boolean);
-  const useful = words.find((line) => /[a-z]/i.test(line) && !/\d{4}-\d{2}-\d{2}|\$?\d/.test(line));
-  return useful ? titleCase(useful.slice(0, 80)) : '';
-}
-
-function titleCase(value) {
-  return String(value).replace(/\w\S*/g, (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
+  const parts = text.trim()
+    .split(/\s+and\s+(?=(?:I\s+)?(?:[$\d]|got paid|earned|spent|paid|received))|,\s+|,(?=\$)|\.\s+(?=I\s)|[;\n]+/i)
+    .map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) throw new AppError(400, 'EMPTY_QUICK_ADD', 'Enter a transaction sentence.');
+  if (parts.length > 15) throw new AppError(400, 'TOO_MANY_ITEMS', 'Preview up to 15 items at once.');
+  const items = parts.map((part) => {
+    const prices = [...part.matchAll(new RegExp(currency, 'gi'))];
+    if (prices.length > 1) throw new AppError(400, 'QUICK_ADD_SPLIT', 'Put one payment per line so that each amount can be matched.');
+    const price = prices[0] || part.match(new RegExp('(?:^|\\s)(' + amountToken.source + ')(?=\\s|$)'));
+    if (!price || !amount(price[1])) {
+      throw new AppError(400, 'QUICK_ADD_AMOUNT', 'Include an amount for each item. For example, “I spent $25 on lunch”.');
+    }
+    const income = /\b(?:got paid|was paid|earned|received|deposited)\b/i.test(part)
+      || (!/\b(?:spent|paid|bought)\b/i.test(part) && /\b(?:salary|wages?|income)\b/i.test(part));
+    const type = income ? 'income' : 'expense';
+    const name = normalise(part.replace(price[0], ' ')
+      .replace(/^(?:i\s+)?(?:got paid|was paid|earned|received|spent|paid|deposited|bought)\b\s*/i, '')
+      .replace(/\b(?:today|yesterday)\b/ig, '').trim()
+      .replace(/^(?:from|at|on|for|to)\s+/i, '').replace(/[.!]+$/, ''));
+    const description = name ? name.charAt(0).toUpperCase() + name.slice(1) : income ? 'Pay' : '';
+    return {
+      type, description, amount: amount(price[1]),
+      category: type === 'income' ? 'Income' : categorizeTransaction(name, 'expense'),
+      occurredAt: /\byesterday\b/i.test(part) ? addDays(today, -1) : today,
+    };
+  });
+  return {
+    fileName: 'Quick add', mimeType: 'text/plain', kind: 'quick_add', extractedData: { items },
+    extractionStatus: 'QUICK_ADD', extractionMessage: 'Check income, expenses and dates before saving.',
+  };
 }

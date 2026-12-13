@@ -11,6 +11,7 @@ import { asyncHandler } from './lib/errors.js';
 import { prisma } from './lib/prisma.js';
 import './lib/sentry.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import bankRoutes from './routes/bank.js';
 import authRoutes from './routes/auth.js';
 import aiRoutes from './routes/ai.js';
 import chatRoutes from './routes/chat.js';
@@ -34,7 +35,7 @@ export function createApp() {
     },
     customProps: (req) => ({ userId: req.user?.id }),
     serializers: {
-      req: (req) => ({ id: req.id, method: req.method, url: req.url }),
+      req: (req) => ({ id: req.id, method: req.method, url: req.url?.split('?')[0] }),
       res: (res) => ({ statusCode: res.statusCode }),
     },
   }));
@@ -74,13 +75,15 @@ export function createApp() {
     await prisma.$queryRaw`SELECT 1`;
     res.json({ status: 'ok' });
   }));
-  app.use('/api/auth', rateLimit({
+  app.use(['/api/auth/login', '/api/auth/register', '/api/auth/forgot-password', '/api/auth/reset-password', '/api/auth/resend-verification'], rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: isProduction ? 30 : 300,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: { message: 'Too many authentication attempts', error: { code: 'AUTH_RATE_LIMITED', message: 'Too many authentication attempts' } },
-  }), authRoutes);
+  }));
+  app.use('/api/auth', authRoutes);
+  app.use('/api/bank', bankRoutes);
   app.use('/api/ai', aiRoutes);
   app.use('/api/chat', chatRoutes);
   app.use('/api/demo-bank', demoBankRoutes);

@@ -1,0 +1,16 @@
+.linked-bank {
+  display: grid;
+  gap: .8rem;
+  justify-items: start;
+  min-width: 0;
+  padding: 1.2rem;
+  margin-block: 1rem;
+}
+.linked-bank .card-heading { width: 100%; margin: 0; }
+.linked-bank p { color: var(--muted); font-size: .86rem; max-width: 72ch; }
+.linked-bank a { color: var(--primary); text-decoration: underline; font-weight: 700; }
+.linked-bank strong { color: var(--text); }
+.linked-bank .form-error { color: var(--danger); }
+.linked-bank label { display: grid; width: min(100%, 28rem); min-width: 0; gap: .4rem; font-size: .85rem; }
+.linked-bank select { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 10px; padding: .65rem .75rem; background: var(--surface-subtle); color: var(--text); }
+.linked-bank__actions { display: flex; flex-wrap: wrap; gap: .55rem; }

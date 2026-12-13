@@ -1,112 +1,59 @@
-# System Sequence Diagrams
+# Request sequences
 
-## SSD: Demo Bank Sync
+All routes below use the authenticated account. The diagrams show the manual plan and the separate confirmation path for document extraction.
 
-```text
-User
-  v
-Clicks Connect Demo Bank
-  v
-React Frontend
-  v
-POST /api/demo-bank/connect
-  v
-Express Backend
-  v
-Mock Bank Provider returns demo balance + transactions
-  v
-Backend normalises transactions
-  v
-Backend detects income and protected costs
-  v
-Backend calculates safe-to-spend
-  v
-PostgreSQL stores user-owned demo data
-  v
-Backend returns dashboard summary
-  v
-React updates dashboard + Mini Guard preview
+## Save a plan and settle a bill
+
+```mermaid
+sequenceDiagram
+    participant UI as React
+    participant API as Finance API
+    participant DB as PostgreSQL
+    UI->>API: PATCH /api/finance/plan
+    API->>DB: Upsert plan under account lock
+    DB-->>API: Saved
+    API-->>UI: Refresh insights
+    UI->>API: POST /api/finance/schedules/{id}/settle with expectedDate
+    API->>DB: Lock account and load current occurrence
+    alt Missing or different occurrence
+        API-->>UI: Reject stale request
+    else Current occurrence
+        API->>DB: Post expense and advance or remove schedule atomically
+        API-->>UI: Return settlement and next date
+        UI->>API: GET /api/finance/insights
+        API->>DB: Read plan, schedules, shifts and relevant history
+        API-->>UI: Reconciled balance and updated reserve
+    end
 ```
 
-## SSD: Safe-to-Spend Calculation
+With a synced bank balance, settlement advances or removes the schedule and leaves the transaction to bank sync. See [planning routes](../server/routes/planning.js).
 
-```text
-User opens dashboard
-  v
-React requests dashboard summary
-  v
-Backend loads user balance, income, protected costs and transactions
-  v
-Safe-to-Spend Engine calculates:
-current balance + confirmed income before payday - protected money before payday
-  v
-Backend calculates money mode and confidence level
-  v
-Dashboard displays Safe to Spend / Recovery Gap
+## Review a sentence or document
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as Smart Add
+    participant API as Finance API
+    participant DB as PostgreSQL
+    User->>UI: Enter text or choose a document
+    UI->>API: POST /api/finance/documents/quick-add or /upload
+    API->>API: Parse locally and extract fields
+    API->>DB: Save preview with 24-hour expiry
+    API-->>UI: Return editable candidates
+    User->>UI: Review, correct and confirm
+    UI->>API: POST /api/finance/documents/{id}/confirm
+    API->>DB: Look up unexpired preview for this user
+    alt Missing, expired or already claimed
+        API-->>UI: Return unavailable status
+    else Valid preview and confirmed fields
+        API->>DB: Consume preview and save transactions or unpaid bill atomically
+        API-->>UI: Return saved count
+    end
 ```
 
-## SSD: Can I Afford This?
+Invalid edits leave the preview available for correction until expiry. CSV files go directly to the [transaction importer](../server/controllers/ledgerController.js).
 
-```text
-User enters purchase amount
-  v
-React sends amount to backend
-  v
-Backend loads latest money summary
-  v
-Backend calculates after-purchase safe-to-spend
-  v
-Backend returns safe / watch / recovery result
-  v
-Optional Groq explanation is generated from safe summary
-  v
-Frontend shows answer
-```
+## Check a purchase
 
-## SSD: Money Pressure Calculation
-
-```text
-Dashboard requests summary
-  v
-Backend loads balance, income, protected essentials and transactions
-  v
-Safe-to-Spend Engine calculates safe-to-spend and recovery gap
-  v
-Money Pressure Engine checks low safe amount, negative balance, protected essentials and data confidence
-  v
-Backend returns Low / Medium / High / Critical pressure plus one action
-  v
-Dashboard and Mini Guard display pressure calmly
-```
-
-## SSD: Smart Add
-
-```text
-User types natural sentence
-  v
-Frontend sends text to backend
-  v
-Backend parser / AI extracts transaction candidates
-  v
-Frontend shows preview
-  v
-User confirms
-  v
-Transactions are saved
-  v
-Dashboard recalculates
-```
-
-## SSD: Profile Menu To Account Settings
-
-```text
-User clicks profile name/icon
-  v
-Compact account menu opens
-  v
-User selects Account settings, Profile, Security or Privacy
-  v
-React routes to Settings with the matching section
-  v
-Settings displays compact account controls
-```
+The dashboard sends an amount to `POST /api/finance/affordability`. The [controller](../server/controllers/financeController.js) loads a new snapshot and returns either a setup prompt or a simulation. It leaves the ledger unchanged. An optional explanation of the dashboard figure uses a separate `POST /api/ai/explain-safe-to-spend` request, subject to consent, configuration and quota.

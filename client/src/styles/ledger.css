@@ -1,0 +1,37 @@
+.ledger-layout.transactions-layout { grid-template-columns: minmax(275px, 0.7fr) minmax(0, 2fr); }
+.ledger-layout > *, .ledger-layout form, .ledger-layout .field, .ledger-form .field { min-width: 0; }
+.ledger-layout .card-heading { flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+.ledger-layout .stack-form { grid-template-columns: minmax(0, 1fr); }
+.ledger-layout .file-drop { overflow-wrap: anywhere; }
+.ledger-layout .file-drop:focus-within { outline: 3px solid var(--primary); }
+.ledger-layout .csv-example { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ledger-layout p, .ledger-form > p { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.ledger-layout .form-error, .ledger-form .form-error { color: var(--danger); }
+.ledger-layout .status-message { margin: 0; color: var(--primary); }
+.ledger-card { container: ledger / inline-size; }
+.ledger-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; font-size: .78rem; }
+.ledger-actions > span { overflow-wrap: anywhere; }
+.ledger-card > .ledger-actions { justify-content: space-between; padding-block: .75rem; }
+.ledger-warning { color: var(--warning); }
+.ledger-card .transactions-table td { white-space: normal; overflow-wrap: anywhere; }
+.ledger-card .transactions-table td:nth-child(2) { min-width: 8rem; }
+.ledger-card .transactions-table td:nth-child(3) { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger-card .transactions-table td:last-child { min-width: 105px; }
+.ledger-form .input { min-width: 0; }
+@media (max-width: 1100px) {
+  .ledger-layout.transactions-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@container ledger (max-width: 735px) {
+  .ledger-card .transactions-table, .ledger-card tbody { display: block; }
+  .ledger-card thead { clip-path: inset(50%); position: absolute; height: 1px; width: 1px; overflow: hidden; }
+  .ledger-card tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .75rem; align-items: center; border-top: 1px solid var(--border); padding: .8rem 0; }
+  .ledger-card .transactions-table td { border: 0; padding: 0; color: var(--muted); }
+  .ledger-card .transactions-table td:nth-child(2) { grid-area: 1 / 1; min-width: 0; font-weight: 700; color: var(--text); font-size: .95rem; }
+  .ledger-card .transactions-table td:nth-child(3) { grid-area: 1 / 2; justify-self: end; color: var(--text); font-size: .88rem; }
+  .ledger-card .transactions-table td.amount-positive { color: var(--primary); }
+  .ledger-card .transactions-table td:nth-child(4) { grid-area: 3 / 1; }
+  .ledger-card .transactions-table td:nth-child(5) { grid-area: 4 / 1; }
+  .ledger-card .transactions-table td:nth-child(6) { justify-self: end; }
+  .ledger-card .transactions-table td:nth-child(7) { grid-area: 3 / 2 / span 2; }
+  .ledger-card td[colspan] { grid-column: 1 / -1; text-align: left; }
+}

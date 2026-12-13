@@ -1,4 +1,5 @@
-import { LogOut, Settings, ShieldCheck, UserRound } from 'lucide-react';
+import { useTheme } from '../../hooks/useTheme';
+import { Sun, Moon, Bell, LogOut, Settings, ShieldCheck, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -6,6 +7,7 @@ import { useFinance } from '../../hooks/useFinance';
 
 const titles = {
   '/': 'Dashboard',
+  '/planner': 'Planner',
   '/connect-bank': 'Connect Bank',
   '/payday-setup': 'Payday Setup',
   '/protected-essentials': 'Protected Essentials',
@@ -16,6 +18,7 @@ const titles = {
 
 export default function TopNavbar() {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const { insights } = useFinance();
   const location = useLocation();
   const navigate = useNavigate();
@@ -45,9 +48,18 @@ export default function TopNavbar() {
       <div className="top-navbar__actions">
         <div className="sync-pill" aria-label="Sync status">
           <ShieldCheck size={16} />
-          <span>{insights?.demoBank?.connected ? 'Demo Bank Connected' : 'No bank data connected'}</span>
+          <span>{insights?.linkedBalance != null ? 'Bank connected' : insights?.demoBank?.connected ? 'Demo Bank Connected' : 'No bank data connected'}</span>
           <strong>{insights?.confidence?.level || 'Not Ready'}</strong>
         </div>
+        {insights?.alerts?.length > 0 && (
+          <Link to="/planner" className="profile-button" aria-label={insights.alerts.length + ' planning alerts'}>
+            <Bell size={16} />{insights.alerts.length}
+          </Link>
+        )}
+        <button type="button" className="profile-button" onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}>
+          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
         <div className="profile-menu" ref={menuRef}>
           <button className="profile-button" onClick={() => setOpen((value) => !value)} aria-label="Open account menu" aria-expanded={open}>
             <UserRound size={18} /><span>{user?.name || 'Profile'}</span>

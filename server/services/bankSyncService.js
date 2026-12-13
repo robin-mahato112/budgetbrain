@@ -1,3 +1,5 @@
+import { AppError } from '../lib/errors.js';
+import { withBankLock } from './bankLock.js';
 import { prisma } from '../lib/prisma.js';
 import {
   connectDemoBank,
@@ -10,17 +12,17 @@ import {
 
 const demoSources = ['demo_bank', 'demo_balance'];
 
-export function getDemoScenarios() {
-  return listDemoBankScenarios();
+export function getDemoScenarios(timezone) {
+  return listDemoBankScenarios(timezone);
 }
 
-export async function connectBank(userId, scenario = 'freedom') {
-  const connection = await connectDemoBank(scenario);
+export async function connectBank(userId, scenario = 'freedom', timezone) {
+  const connection = await connectDemoBank(scenario, timezone);
   return syncScenario(userId, connection);
 }
 
-export async function syncAccounts(userId, scenario = 'freedom') {
-  const connection = await syncDemoAccounts({ scenario });
+export async function syncAccounts(userId, scenario = 'freedom', timezone) {
+  const connection = await syncDemoAccounts({ scenario }, timezone);
   return syncScenario(userId, connection);
 }
 
@@ -41,9 +43,9 @@ export async function getTransactions(userId) {
 
 export async function disconnectBank(userId) {
   await disconnectDemoBank();
-  const deleted = await prisma.transaction.deleteMany({
+  const deleted = await withBankLock(userId, (tx) => tx.transaction.deleteMany({
     where: { userId, source: { in: demoSources } },
-  });
+  }));
   return { disconnected: true, removed: deleted.count };
 }
 
@@ -55,32 +57,26 @@ async function syncScenario(userId, connection) {
   const balance = balances[0]?.balance || 0;
   const syncedAt = new Date();
 
-  await prisma.transaction.deleteMany({
-    where: { userId, source: { in: demoSources } },
-  });
-  await prisma.transaction.createMany({
-    data: [
-      {
-        userId,
-        merchant: 'Demo bank balance',
-        description: `Demo ${connection.label} balance snapshot. Balance: ${balance}. Next payday: ${connection.nextPayday}.`,
-        category: 'Balance Snapshot',
-        amount: balance,
-        type: 'SAVING',
-        occurredAt: syncedAt,
-        source: 'demo_balance',
-      },
-      ...transactions.map((transaction) => ({
-        userId,
-        merchant: transaction.merchant,
-        description: transaction.description,
-        category: transaction.category,
-        amount: Math.abs(transaction.amount),
-        type: transaction.type,
-        occurredAt: transaction.occurredAt,
-        source: 'demo_bank',
-      })),
-    ],
+  const data = [
+    {
+      userId,
+      merchant: 'Demo bank balance',
+      description: `Demo ${connection.label} balance snapshot. Balance: ${balance}. Next payday: ${connection.nextPayday}.`,
+      category: 'Balance Snapshot',
+      amount: balance,
+      type: 'SAVING',
+      occurredAt: syncedAt,
+      source: 'demo_balance',
+    },
+    ...transactions.map((transaction) => ({ ...transaction, userId, source: 'demo_bank' })),
+  ];
+
+  await withBankLock(userId, async (tx) => {
+    if (await tx.bankLink.findUnique({ where: { userId }, select: { userId: true } })) {
+      throw new AppError(409, 'BANK_LINK_ACTIVE', 'Disconnect your bank before switching to a demo.');
+    }
+    await tx.transaction.deleteMany({ where: { userId, source: { in: demoSources } } });
+    await tx.transaction.createMany({ data });
   });
 
   return {

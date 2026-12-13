@@ -13,6 +13,8 @@
     "client:build": "npm --prefix client run build",
     "client:test": "npm --prefix client test",
     "server:test": "npm --prefix server test",
+    "test:integration": "npm --prefix server run test:integration",
+    "test:e2e": "npm --prefix client run test:e2e",
     "test": "npm --prefix server test && npm --prefix client test",
     "build": "npm --prefix client run build"
   }

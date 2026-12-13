@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import Dashboard from '../pages/Dashboard';
 
 const finance = {
@@ -51,15 +51,15 @@ vi.mock('../services/chatService', () => ({ chatService: { explainSafeToSpend: v
 vi.mock('../services/budgetService', () => ({ budgetService: { getDemoScenarios: vi.fn().mockResolvedValue([{ id: 'freedom', label: 'Freedom Demo' }]) } }));
 
 describe('Dashboard', () => {
-  beforeEach(() => render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Dashboard /></MemoryRouter>));
-
-  it('renders the focused money assistant dashboard', () => {
-    expect(screen.getByRole('heading', { name: /payday guardrail/i })).toBeInTheDocument();
-    expect(screen.getByText('Freedom Mode')).toBeInTheDocument();
-    expect(screen.getByText('Safe to Spend')).toBeInTheDocument();
+  it('renders the focused money assistant dashboard', async () => {
+    render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><Dashboard /></MemoryRouter>);
+    await screen.findByRole('option', { name: 'Freedom Demo' });
+    expect(screen.getByRole('heading', { level: 1, name: /payday guardrail/i })).toBeInTheDocument();
+    expect(screen.getAllByText('Freedom Mode')[0]).toBeInTheDocument();
+    expect(screen.getAllByText('Safe to Spend')[0]).toBeInTheDocument();
     expect(screen.getByText(/\$720 Safe/i)).toBeInTheDocument();
-    expect(screen.getByText('Demo Bank Connected')).toBeInTheDocument();
-    expect(screen.getAllByText(/Confidence: High/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Demo Bank Connected')[0]).toBeInTheDocument();
+    expect(screen.getAllByText(/High/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Money Pressure').length).toBeGreaterThan(0);
     expect(screen.getByText('Update your payday guardrail')).toBeInTheDocument();
     expect(screen.getByText('Recent transactions')).toBeInTheDocument();

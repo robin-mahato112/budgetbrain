@@ -1,0 +1,178 @@
+/* Planning shares the dashboard's surface, typography and colour tokens. */
+.plan-stack,
+.plan-columns,
+.plan-card {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  align-content: start;
+}
+
+.plan-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.plan-card {
+  padding: clamp(1rem, 2.2vw, 1.5rem);
+  overflow-wrap: anywhere;
+}
+
+.plan-card h2,
+.plan-card h3 {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  letter-spacing: -.02em;
+}
+
+.plan-card h3 { font-size: .94rem; }
+.plan-card p, .plan-card small, .plan-explanation p, .plan-demo p { color: var(--muted); font-size: .82rem; line-height: 1.6; }
+.plan-card .form-error, .plan-negative { color: var(--danger); }
+.plan-card .mode-guidance { color: var(--text); }
+.plan-card .checkbox-field { font-size: .8rem; }
+.plan-card .checkbox-field input { width: 1rem; height: 1rem; flex-shrink: 0; }
+.plan-card .stack-form, .plan-card .field, .plan-card .input, .plan-card .form-grid, .plan-stack > *, .plan-card > * { min-width: 0; }
+.plan-card .input:read-only:not(select) { background: var(--surface-strong); }
+.plan-card .input[type=date] { min-height: 46px; }
+
+.plan-amount {
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 4vw, 2.8rem);
+  letter-spacing: -.04em;
+}
+
+.plan-negative, .plan-equation dd, .plan-row strong, .plan-horizons, .plan-chart-key { font-variant-numeric: tabular-nums; }
+.plan-actions, .plan-row, .plan-chart-key, .plan-equation div, .plan-explanation li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.plan-row, .plan-chart-key, .plan-equation div, .plan-explanation li { justify-content: space-between; }
+.plan-item { padding: .9rem 0; border-bottom: 1px solid var(--border); font-size: .86rem; }
+.plan-item:last-child { border: 0; padding-bottom: 0; }
+.plan-item .plan-actions { margin-top: .7rem; }
+.plan-items { border-top: 1px solid var(--border); padding-top: 1rem; }
+.plan-items h3 { margin-bottom: .4rem; }
+
+.plan-pay-preview, .plan-demo, .plan-alerts {
+  background: var(--primary-soft);
+  border-radius: var(--radius-md);
+  padding: .85rem 1rem;
+  font-size: .82rem;
+  overflow-wrap: anywhere;
+}
+
+.plan-pay-preview { font-weight: 700; font-size: .75rem; color: var(--primary); }
+.plan-pay-preview strong { display: block; color: var(--text); font-size: 1.1rem; }
+.plan-demo, .plan-alerts { display: flex; gap: .85rem; align-items: flex-start; }
+.plan-demo p { color: var(--text); }
+.plan-alerts svg, .plan-demo svg { color: var(--primary); margin-top: .15rem; }
+.plan-alerts ul { list-style: none; padding: 0; display: grid; gap: .3rem; max-height: 12rem; overflow: auto; }
+.plan-alerts + .money-mode-panel { margin-top: .9rem; }
+.plan-explanation { min-width: 0; overflow-wrap: anywhere; font-size: .8rem; }
+.plan-explanation summary { font-weight: 700; cursor: pointer; color: var(--primary); padding: .4rem 0; }
+.plan-explanation p { margin-top: .65rem; }
+.plan-equation { display: grid; gap: .4rem; margin-top: .5rem; }
+.plan-equation div { padding: .16rem 0; }
+.plan-equation dd, .plan-equation div:last-child { font-weight: 700; }
+.plan-equation div:last-child { border-top: 1px solid var(--border); padding-top: .5rem; }
+.plan-explanation ul { list-style: none; padding: .8rem; display: grid; gap: .35rem; background: var(--surface-subtle); border-radius: var(--radius-sm); margin-top: .8rem; }
+
+.plan-horizons, .plan-simulation {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .5rem;
+}
+
+.plan-horizons button, .plan-calendar button, .plan-simulation div {
+  color: var(--text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: grid;
+  padding: .7rem .6rem;
+  text-align: left;
+  gap: .14rem;
+  font-size: .78rem;
+  overflow-wrap: anywhere;
+}
+
+.plan-horizons button:hover, .plan-calendar button:hover { border-color: var(--primary); }
+.plan-horizons button[aria-pressed=true], .plan-calendar button[aria-pressed=true] {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 .5px var(--primary);
+}
+
+.plan-horizons strong { font-family: var(--font-display); font-size: clamp(.94rem, 1.5vw, 1.3rem); letter-spacing: -.035em; }
+.plan-horizons small { font-size: .7rem; }
+.plan-horizons span, .plan-chart-key span { font-size: .74rem; font-weight: 700; }
+.plan-chart-key { color: var(--muted); }
+.plan-chart-key span strong { display: block; font-size: .95rem; color: var(--text); }
+.plan-chart-key span:last-child { text-align: right; }
+.plan-chart svg { width: 100%; height: 145px; color: var(--primary); overflow: visible; margin: .5rem 0; }
+.plan-legend::before { content: ""; width: 1.15rem; display: inline-block; border-bottom: 2px solid var(--primary); margin-right: .3rem; vertical-align: middle; }
+.plan-legend--projected::before { border-bottom: 2px dashed var(--warning); }
+.plan-scrub { font-weight: 700; font-size: .82rem; color: var(--primary); }
+.plan-scrub input { flex: 1; accent-color: var(--primary); min-width: 6rem; }
+
+.plan-calendar {
+  display: grid;
+  gap: .3rem;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  font-size: .73rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--muted);
+}
+.plan-calendar button { padding: .5rem .12rem .3rem; text-align: center; min-height: 43px; align-content: end; font-weight: 700; }
+.plan-markers { display: flex; align-items: center; justify-content: center; gap: .18rem; min-height: .42rem; }
+.plan-pay, .plan-bill { width: .4rem; height: .4rem; display: inline-block; }
+.plan-pay { background: var(--primary); border-radius: 50%; }
+.plan-bill { background: var(--warning); }
+.plan-day-detail { display: grid; gap: .45rem; background: var(--surface-subtle); padding: 1rem; border-radius: var(--radius-md); font-size: .85rem; }
+.plan-event { padding-top: .65rem; border-top: 1px solid var(--border); }
+
+.money-mode-card, .afford-card, .money-mode-hero-row, .afford-form, .afford-form label, .mini-guard__small > div { min-width: 0; overflow-wrap: anywhere; }
+.money-mode-card .money-mode-hero { font-size: clamp(1.95rem, 4.2vw, 3.8rem); letter-spacing: -.04em; }
+.money-mode-card .money-mode-hero--long { font-size: clamp(1.5rem, 3.3vw, 2.8rem); }
+.money-mode-panel--setup .money-mode-hero { font-size: clamp(1.8rem, 3.2vw, 2.5rem); }
+.mini-guard .mini-guard__expanded { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.mini-guard .mini-guard__small { overflow-wrap: anywhere; }
+.mini-guard .mini-guard__small span { display: block; }
+.insight-grid.plan-insights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.plan-charts .bar-row { grid-template-columns: minmax(65px, .65fr) minmax(28px, 1fr) auto; overflow-wrap: anywhere; }
+.plan-charts .mini-chart-card { min-width: 0; }
+.plan-simulation { margin-top: .65rem; }
+.plan-simulation div { background: var(--surface); font-size: .72rem; }
+.plan-simulation span { color: var(--muted); }
+
+@media (max-width: 1150px) {
+  .plan-columns { grid-template-columns: minmax(0, 1fr); }
+  .insight-grid.plan-insights { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .plan-card { padding: 1rem; }
+  .plan-horizons button { padding: .55rem .38rem; }
+  .plan-chart-key span { font-size: .69rem; }
+  .plan-actions .button { min-height: 40px; }
+  .plan-calendar { gap: .21rem; }
+  .plan-calendar button { font-size: .7rem; }
+  .money-mode-panel .mode-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .money-mode-panel .mode-metrics strong { font-size: .93rem; }
+  .plan-legend { order: 2; flex-basis: 45%; }
+  .plan-chart .plan-chart-key:last-child span:not(.plan-legend) { flex-basis: 46%; }
+}
+@media (max-width: 380px) {
+  .plan-card, .money-mode-card, .afford-card { padding: .85rem; }
+  .plan-horizons { gap: .3rem; }
+  .plan-horizons strong { font-size: .85rem; }
+  .plan-simulation { grid-template-columns: 1fr; }
+  .plan-simulation div { display: flex; justify-content: space-between; flex-wrap: wrap; }
+}
+.plan-hint { color: var(--muted); font-size: .78rem; line-height: 1.5; }
+.afford-result .plan-hint, .afford-result h3 { margin-top: .65rem; font-size: .77rem; }
+.plan-caution { background: var(--danger-soft); }

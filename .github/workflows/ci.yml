@@ -1,0 +1,66 @@
+name: BudgetBrain checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: budgetbrain_test
+          POSTGRES_USER: runner
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U runner -d budgetbrain_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://runner:test@127.0.0.1:5432/budgetbrain_test
+      JWT_SECRET: disposable-local-integration-test-signing-key
+      CLIENT_URL: http://127.0.0.1:5173
+      BCRYPT_ROUNDS: '10'
+      LOG_LEVEL: warn
+      RUN_OCR_TESTS: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm --prefix server ci
+      - run: npm --prefix client ci
+      - run: npx --no-install playwright install --with-deps chromium
+        working-directory: client
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-eng
+      - run: npm run db:deploy
+      - run: npm run db:seed
+      - name: Check schema against migrated PostgreSQL
+        working-directory: server
+        run: npx --no-install prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+      - run: npm test
+      - run: npm run test:integration
+      - run: npm run build
+        env:
+          NODE_ENV: production
+      - run: npm run test:e2e
+      - name: Check API image and release command
+        run: |
+          docker build --tag budgetbrain-api:ci server
+          docker run --rm --network host -e DATABASE_URL budgetbrain-api:ci npm run db:deploy
+          docker run -d --name api --network host -e DATABASE_URL -e CLIENT_URL -e JWT_SECRET budgetbrain-api:ci
+          curl --retry 10 --retry-connrefused --retry-delay 1 --fail http://127.0.0.1:5000/health
+          docker stop api

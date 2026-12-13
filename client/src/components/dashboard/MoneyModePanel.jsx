@@ -3,169 +3,171 @@ import { CheckCircle2, HelpCircle, ShieldCheck, Sparkles } from 'lucide-react';
 import { useFinance } from '../../hooks/useFinance';
 import { budgetService } from '../../services/budgetService';
 import { chatService } from '../../services/chatService';
-import { formatCurrency } from '../../utils/formatCurrency';
+import { Alerts, Breakdown } from '../planning/PlanSummary';
+import { cash, dateLabel, moneyProps, syncLabel } from '../planning/display';
 import Button from '../common/Button';
 import Card from '../common/Card';
+import Input from '../common/Input';
+import '../../styles/planning.css';
 
-export default function MoneyModePanel() {
-  const { insights } = useFinance();
+function Simulator({ insights }) {
   const [form, setForm] = useState({ amount: '', category: '', description: '' });
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState('');
-  const [explanation, setExplanation] = useState('');
-  const [explainError, setExplainError] = useState('');
-  const [explaining, setExplaining] = useState(false);
-  const mode = insights?.moneyMode;
-  const pressure = insights?.moneyPressure;
-
-  if (!mode) return null;
-  const isRecovery = mode.status === 'recovery';
-  const isSetup = mode.status === 'setup';
-  const action = isRecovery
-    ? 'Pause non-essential spending and get back to zero first.'
-    : isSetup
-      ? 'Add income, rent, bills, or import transactions to calculate your real guilt-free spending.'
-    : `You can spend up to ${formatCurrency(mode.suggestedSpendingLimit || 0)} safely before payday.`;
-  const nextPayday = mode.nextPayday || 'Not set';
+  const [outcome, setOutcome] = useState(null);
+  const [pending, setPending] = useState(false);
+  // Changing input or refreshing the underlying plan invalidates the previous simulation.
+  const result = outcome?.insights === insights && outcome?.form === form ? outcome : null;
+  const change = (field) => (event) => setForm({ ...form, [field]: event.target.value });
 
   const submit = async (event) => {
     event.preventDefault();
-    setError('');
-    setResult(null);
+    if (pending) return;
+    setPending(true);
+    setOutcome(null);
     try {
-      setResult(await budgetService.checkAffordability({
-        amount: form.amount,
-        category: form.category,
-        description: form.description,
-      }));
+      const simulation = await budgetService.checkAffordability(form);
+      setOutcome({ form, insights, ...simulation });
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Could not check this purchase right now.');
+      setOutcome({ form, insights, error: requestError.response?.data?.message || 'Could not check this purchase right now.' });
+    } finally {
+      setPending(false);
     }
   };
 
+  return (
+    <Card className="afford-card">
+      <div className="money-mode-card__header">
+        <HelpCircle size={22} />
+        <div><span>Can I afford this?</span><strong>Test a purchase</strong></div>
+      </div>
+      <p className="plan-hint">See how a purchase today changes future balances. This check leaves your ledger unchanged.</p>
+      <form onSubmit={submit} className="afford-form">
+        <Input label="Purchase amount" {...moneyProps} value={form.amount} onChange={change('amount')} placeholder="180" />
+        <Input label="Category" value={form.category} onChange={change('category')} maxLength={80} placeholder="Dining, shopping, transport" />
+        <Input label="Description" value={form.description} onChange={change('description')} maxLength={500} placeholder="What are you considering?" />
+        <Button type="submit" icon={CheckCircle2} disabled={pending}>{pending ? 'Checking…' : 'Check purchase'}</Button>
+      </form>
+      {result?.error && <p className="form-error" role="alert">{result.error}</p>}
+      {result?.message && (
+        <div className={`afford-result ${result.affordable === false ? 'plan-caution' : ''}`} role="status">
+          <p>{result.message}</p>
+          {result.horizons?.length > 0 && (
+            <>
+              <h3>Projected balances after purchase</h3>
+              <div className="plan-simulation">
+                {result.horizons.map((entry) => (
+                  <div key={entry.days}>
+                    <span>{entry.days} days</span>
+                    <strong className={entry.balance < 0 ? 'plan-negative' : ''}>{cash(entry.balance)}</strong>
+                    <span>Before {cash(insights.forecast?.horizons?.find((row) => row.days === entry.days)?.balance)}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="plan-hint">Includes all scheduled costs and confirmed pay.</p>
+            </>
+          )}
+        </div>
+      )}
+      <a href="/planner" className="text-link">See the full balance forecast →</a>
+    </Card>
+  );
+}
+
+function SetupSteps() {
+  return (
+    <Card className="afford-card">
+      <h2>Start your plan</h2>
+      <p className="plan-hint">Add income, rent, bills and any other costs you expect. You can then test purchases against your plan.</p>
+      <a className="button button--primary button--medium" href="/payday-setup">Set balance and payday</a>
+      <a className="button button--secondary button--medium" href="/protected-essentials">Add upcoming bills</a>
+      <a className="text-link" href="/connect-bank">Explore bank connections →</a>
+    </Card>
+  );
+}
+
+export default function MoneyModePanel() {
+  const { insights } = useFinance();
+  const [response, setResponse] = useState(null);
+  const [explaining, setExplaining] = useState(false);
+  const mode = insights?.moneyMode;
+  if (!mode) return null;
+
+  const pressure = insights.moneyPressure;
+  const isRecovery = mode.status === 'recovery';
+  const isSetup = mode.status === 'setup';
+  const mayExplain = !isSetup && insights.preferences?.allowAiFinancialSummary === true;
+  const amount = cash(isRecovery ? mode.recoveryGap : mode.guiltFreeSpending);
+  const action = pressure?.action || (isSetup || isRecovery ? mode.message : `You can spend up to ${amount} before payday.`);
+  const explanation = mayExplain && response?.insights === insights ? response : null;
+
   const explainNumber = async () => {
-    if (explaining) return;
+    if (explaining || !mayExplain) return;
     setExplaining(true);
-    setExplainError('');
-    setExplanation('');
+    setResponse(null);
     try {
-      const response = await chatService.explainSafeToSpend();
-      setExplanation(response.explanation);
-    } catch (requestError) {
-      const code = requestError.response?.data?.error?.code;
-      setExplainError(code === 'AI_NOT_CONFIGURED' || code === 'AI_FEATURES_DISABLED'
-        ? 'AI explanations are not configured yet. Add a Groq API key on the server to enable them.'
-        : requestError.response?.data?.message || 'Could not explain this number right now.');
+      const result = await chatService.explainSafeToSpend();
+      setResponse({ insights, text: result.explanation });
+    } catch (error) {
+      const code = error.response?.data?.error?.code;
+      setResponse({ insights, error: code === 'AI_NOT_CONFIGURED' || code === 'AI_FEATURES_DISABLED'
+        ? 'AI explanations are unavailable. See the calculation breakdown below.'
+        : error.response?.data?.message || 'Could not explain this number right now.' });
     } finally {
       setExplaining(false);
     }
   };
 
   return (
-    <section className={`money-mode-panel money-mode-panel--${mode.status}`} aria-label="Your money mode">
-      <Card className="money-mode-card">
-        <div className="money-mode-card__header">
-          <ShieldCheck size={22} />
-          <div>
-            <span>Your money mode</span>
-            <strong>{mode.name}</strong>
+    <>
+      <Alerts alerts={insights.alerts} />
+      <section className={`money-mode-panel money-mode-panel--${mode.status}`} aria-label="Your money mode">
+        <Card className="money-mode-card">
+          <div className="money-mode-card__header">
+            <ShieldCheck size={22} />
+            <div><span>Your money mode</span><strong>{mode.name}</strong></div>
           </div>
-        </div>
-        <div className="money-mode-hero-row">
-          <strong className="money-mode-hero">
-            {isRecovery ? formatCurrency(mode.recoveryGap || 0) : isSetup ? 'Setup needed' : formatCurrency(mode.guiltFreeSpending || 0)}
-          </strong>
-          {!isSetup && (
-            <Button type="button" size="small" variant="secondary" icon={Sparkles} onClick={explainNumber} disabled={explaining}>
-              {explaining ? 'Explaining...' : 'Explain this'}
-            </Button>
+          <div className="money-mode-hero-row">
+            <strong className={`money-mode-hero ${amount.length > 10 ? 'money-mode-hero--long' : ''}`}>{isSetup ? 'Setup needed' : amount}</strong>
+            {mayExplain && (
+              <Button type="button" size="small" variant="secondary" icon={Sparkles} onClick={explainNumber} disabled={explaining}>
+                {explaining ? 'Explaining…' : 'Explain this'}
+              </Button>
+            )}
+          </div>
+          <span className="money-mode-hero-label">{isRecovery ? 'Recovery gap' : isSetup ? (mode.holdReason || 'Protected money not set') : 'Safe to Spend'}</span>
+          <div className="mode-metrics">
+            <Metric label="Current balance" value={mode.hasBalance === false ? 'Not set' : cash(mode.currentBalance)} />
+            <Metric label="Protected money" value={isSetup ? 'Pending' : cash(mode.protectedMoney)} />
+            <Metric label="Next payday" value={dateLabel(mode.nextPayday)} />
+            <Metric label="Money pressure" value={pressure?.level || 'Not Ready'} />
+            <Metric label="Confidence" value={insights.confidence?.level || 'Not Ready'} />
+            <Metric label="Last balance update" value={syncLabel(insights.confidence?.lastUpdatedAt, insights.preferences?.timezone)} />
+          </div>
+          {!insights.alerts?.some((alert) => alert.message === action) && <p className="mode-guidance">{action}</p>}
+          {!isSetup && mode.protectedMoney === 0 && (
+            <p>There are no protected costs due before payday. <a className="text-link" href="/protected-essentials">Check upcoming bills →</a></p>
           )}
-        </div>
-        <span className="money-mode-hero-label">{isRecovery ? 'Recovery gap' : isSetup ? 'Protected money not set' : 'Safe to Spend'}</span>
-        <div className="mode-metrics">
-          <Metric label={isRecovery ? 'Protected money needed' : 'Protected money'} value={formatCurrency(mode.protectedMoney)} />
-          <Metric label="Money pressure" value={pressure?.level || 'Not Ready'} />
-          <Metric label="Next payday" value={nextPayday} />
-          <Metric label="Confidence" value={insights?.confidence?.level || 'Not Ready'} />
-          <Metric label="Last synced" value={formatSyncTime(insights?.demoBank?.lastSyncedAt || insights?.confidence?.lastUpdatedAt)} />
-          <Metric label="Current balance" value={formatCurrency(mode.currentBalance)} />
-        </div>
-        <p className="mode-guidance">{pressure?.action || action}</p>
-        {pressure?.reason && <p className="mode-guidance">Money Pressure: {pressure.reason}</p>}
-        {explainError && <p className="form-error" role="alert">{explainError}</p>}
-        {explanation && <p className="mode-guidance" role="status">{explanation}</p>}
-        {isSetup && <p className="mode-guidance">Protected money is not set yet. Add rent, bills, or recurring essentials so BudgetBrain can protect your money.</p>}
-        {mode.status === 'recovery' ? (
-          <div className="priority-columns">
-            <div>
-              <h3>Recovery Plan</h3>
-              <ul>{mode.survivalPriorities.map((item) => <li key={item}>{item}</li>)}</ul>
+          {explanation?.error && <p className="form-error" role="alert">{explanation.error}</p>}
+          {explanation?.text && <p className="mode-guidance" role="status">{explanation.text}</p>}
+          <Breakdown mode={mode} />
+          {isRecovery && (
+            <div className="priority-columns">
+              <div>
+                <h3>Recovery plan</h3>
+                <ul>{mode.survivalPriorities.map((item, index) => <li key={index}>{item}</li>)}</ul>
+              </div>
+              <div>
+                <h3>Pause or reduce</h3>
+                <ul>{mode.pauseOrReduce.map((item, index) => <li key={index}>{item}</li>)}</ul>
+              </div>
             </div>
-            <div>
-              <h3>Pause or reduce</h3>
-              <ul>{mode.pauseOrReduce.map((item) => <li key={item}>{item}</li>)}</ul>
-            </div>
-          </div>
-        ) : null}
-      </Card>
-
-      <Card className="afford-card">
-        <div className="money-mode-card__header">
-          <HelpCircle size={22} />
-          <div>
-            <span>Can I afford this?</span>
-            <strong>Test a purchase</strong>
-          </div>
-        </div>
-        <form onSubmit={submit} className="afford-form">
-          <label>
-            Purchase amount
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.amount}
-              onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))}
-              placeholder="180"
-            />
-          </label>
-          <label>
-            Category
-            <input
-              value={form.category}
-              onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}
-              placeholder="Dining, shopping, transport"
-            />
-          </label>
-          <label>
-            Description
-            <input
-              value={form.description}
-              onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))}
-              placeholder="What are you thinking of buying?"
-            />
-          </label>
-          <Button type="submit" icon={CheckCircle2}>Check purchase</Button>
-        </form>
-        {error && <p className="form-error" role="alert">{error}</p>}
-        {result && <p className="afford-result" role="status">{result.message}</p>}
-      </Card>
-    </section>
+          )}
+        </Card>
+        {isSetup ? <SetupSteps /> : <Simulator insights={insights} />}
+      </section>
+    </>
   );
-}
-
-function formatSyncTime(value) {
-  if (!value) return 'Not synced';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Not synced';
-  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 function Metric({ label, value }) {
-  return (
-    <div>
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
+  return <div><span>{label}</span><strong>{value}</strong></div>;
 }

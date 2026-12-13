@@ -1,8 +1,8 @@
 [build]
-builder = "NIXPACKS"
-buildCommand = "npm ci && npm run db:deploy"
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
 
 [deploy]
-startCommand = "npm start"
+preDeployCommand = ["npm run db:deploy"]
 healthcheckPath = "/health"
 restartPolicyType = "ON_FAILURE"

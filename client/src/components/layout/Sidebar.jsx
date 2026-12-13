@@ -1,5 +1,6 @@
 import {
   ChartNoAxesCombined,
+  CalendarDays,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -16,6 +17,7 @@ import { useAuth } from '../../hooks/useAuth';
 
 const links = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/planner', label: 'Planner', icon: CalendarDays },
   { to: '/connect-bank', label: 'Connect Bank', icon: Landmark },
   { to: '/payday-setup', label: 'Payday Setup', icon: WalletCards },
   { to: '/protected-essentials', label: 'Protected Essentials', icon: ShieldCheck },

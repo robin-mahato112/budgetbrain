@@ -1,3 +1,8 @@
+import Legal from '../pages/Legal';
+import VerifyEmail from '../pages/VerifyEmail';
+import ResetPassword from '../pages/ResetPassword';
+import ForgotPassword from '../pages/ForgotPassword';
+import Planner from '../pages/Planner';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Dashboard from '../pages/Dashboard';
 import DemoBank from '../pages/DemoBank';
@@ -15,9 +20,15 @@ export default function AppRoutes({ shell: Shell }) {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
+      <Route path="/terms" element={<Legal />} />
+      <Route path="/privacy" element={<Legal />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
+          <Route path="/planner" element={<Planner />} />
           <Route path="/connect-bank" element={<DemoBank />} />
           <Route path="/payday-setup" element={<PaydaySetup />} />
           <Route path="/protected-essentials" element={<ProtectedEssentials />} />

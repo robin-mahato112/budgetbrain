@@ -1,120 +1,98 @@
-import { createContext, useCallback, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAuth } from '../hooks/useAuth';
 import { budgetService } from '../services/budgetService';
+import { setCurrency } from '../utils/formatCurrency';
+import Loader from '../components/common/Loader';
 
 export const FinanceContext = createContext(null);
 
+// Mounted inside ProtectedRoute with a key tied to the user ID. Leaving that
+// account unmounts all financial state, including forms and pending previews.
 export function FinanceProvider({ children }) {
-  const [summary, setSummary] = useState({ income: 0, expenses: 0, savings: 0, debt: 0 });
+  const { logout } = useAuth();
   const [transactions, setTransactions] = useState([]);
   const [insights, setInsights] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const currentLoad = useRef(null);
+  const mounted = useRef(false);
+
+  const refreshTransactions = useCallback(async () => {
+    if (!mounted.current) return [];
+    currentLoad.current?.abort();
+    const controller = new AbortController();
+    currentLoad.current = controller;
+    try {
+      const [next, rows] = await Promise.all([
+        budgetService.getInsights(controller.signal),
+        budgetService.getTransactions(50, '', 0, controller.signal),
+      ]);
+      if (controller.signal.aborted) return [];
+      setCurrency(next.preferences?.currency);
+      setInsights(next);
+      setTransactions(rows);
+      setError('');
+      return rows;
+    } catch {
+      if (!controller.signal.aborted) {
+        setError('Could not refresh your data. Check the connection and reload before making another change.');
+        setInsights(null);
+        setTransactions([]);
+      }
+      return [];
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    Promise.allSettled([
-      budgetService.getSummary(),
-      budgetService.getTransactions(),
-      budgetService.getInsights(),
-    ]).then(([nextSummary, nextTransactions, nextInsights]) => {
-      if (!active) return;
-      if (nextSummary.status === 'fulfilled') setSummary(nextSummary.value);
-      if (nextTransactions.status === 'fulfilled') setTransactions(nextTransactions.value);
-      if (nextInsights.status === 'fulfilled') setInsights(nextInsights.value);
-      if ([nextSummary, nextTransactions, nextInsights].some((result) => result.status === 'rejected')) {
-        setError('Some finance data could not be loaded. Available sections are still usable.');
+    mounted.current = true;
+    refreshTransactions();
+    return () => {
+      mounted.current = false;
+      currentLoad.current?.abort();
+    };
+  }, [refreshTransactions]);
+
+  const actions = useMemo(() => {
+    async function save(request) {
+      if (!mounted.current) return { ok: false, message: 'This session has ended.' };
+      let result;
+      try {
+        result = await request();
+      } catch (e) {
+        return { ok: false, message: e.response?.data?.message || 'Could not confirm the change. Refresh and check before trying again.' };
       }
-    }).finally(() => active && setLoading(false));
-    return () => { active = false; };
-  }, []);
-
-  const addTransaction = useCallback(async (transaction) => {
-    const amount = Number(transaction.amount);
-    if (!Number.isFinite(amount) || amount <= 0 || !['income', 'expense'].includes(transaction.type)) {
-      return { ok: false, message: 'Enter a valid amount greater than zero.' };
-    }
-    let next;
-    try {
-      next = await budgetService.createTransaction({
-        merchant: String(transaction.merchant || '').trim() || (transaction.type === 'income' ? 'Income' : 'Expense'),
-        description: transaction.description ? String(transaction.description).trim() : undefined,
-        category: String(transaction.category || '').trim() || 'Other',
-        amount: Math.abs(amount),
-        type: transaction.type,
-      });
-    } catch (requestError) {
-      return { ok: false, message: requestError.response?.data?.message || 'The transaction could not be saved.' };
-    }
-    next = { ...next, date: 'Just now' };
-    setTransactions((current) => [next, ...current]);
-    setSummary((current) => ({
-      ...current,
-      income: transaction.type === 'income' ? current.income + Math.abs(amount) : current.income,
-      expenses: transaction.type === 'expense' ? current.expenses + Math.abs(amount) : current.expenses,
-    }));
-    budgetService.getInsights()
-      .then((nextInsights) => setInsights(nextInsights))
-      .catch(() => setError('The transaction was saved, but dashboard totals could not be refreshed.'));
-    return { ok: true };
-  }, []);
-
-  const refreshTransactions = useCallback(async (search = '') => {
-    const [nextTransactions, nextSummary, nextInsights] = await Promise.all([
-      budgetService.getTransactions(200, search),
-      budgetService.getSummary(),
-      budgetService.getInsights(),
-    ]);
-    setTransactions(nextTransactions);
-    setSummary(nextSummary);
-    setInsights(nextInsights);
-    return nextTransactions;
-  }, []);
-
-  const importTransactions = useCallback(async (csvText) => {
-    let result;
-    try {
-      result = await budgetService.importTransactions(csvText);
+      // A failed refresh never reports a successful write as failed.
       await refreshTransactions();
-    } catch (requestError) {
-      return { ok: false, message: requestError.response?.data?.message || 'CSV import failed.' };
+      return { ...result, ok: true };
     }
-    return { ok: true, ...result };
-  }, [refreshTransactions]);
+    return {
+      addTransaction: (data) => save(() => budgetService.createTransaction(data)),
+      importTransactions: (csv) => save(() => budgetService.importTransactions(csv)),
+      connectDemoBank: (scenario) => save(() => budgetService.connectDemoBank(scenario)),
+      disconnectDemoBank: () => save(() => budgetService.disconnectDemoBank()),
+      savePlan: (data) => save(() => budgetService.savePlan(data)),
+      saveSchedule: (row) => save(() => budgetService.saveItem('schedules', row)),
+      saveShift: (row) => save(() => budgetService.saveItem('shifts', row)),
+      deleteSchedule: (id) => save(() => budgetService.deleteItem('schedules', id)),
+      deleteShift: (id) => save(() => budgetService.deleteItem('shifts', id)),
+      settleSchedule: (id) => save(() => budgetService.settle('schedules/' + id, insights.schedules.find((row) => row.id === id)?.date)),
+      settleShift: (id) => save(() => budgetService.settle('shifts/' + id, insights.shifts.find((row) => row.id === id)?.date)),
+      settlePayday: () => save(() => budgetService.settle('plan', insights.plan?.nextPayday)),
+    };
+  }, [refreshTransactions, insights]);
 
-  const connectDemoBank = useCallback(async (scenario) => {
-    let result;
-    try {
-      result = await budgetService.connectDemoBank(scenario);
-      await refreshTransactions();
-    } catch (requestError) {
-      return { ok: false, message: requestError.response?.data?.message || 'Demo bank sync failed.' };
-    }
-    return { ok: true, ...result };
-  }, [refreshTransactions]);
-
-  const disconnectDemoBank = useCallback(async () => {
-    let result;
-    try {
-      result = await budgetService.disconnectDemoBank();
-      await refreshTransactions();
-    } catch (requestError) {
-      return { ok: false, message: requestError.response?.data?.message || 'Demo bank could not be disconnected.' };
-    }
-    return { ok: true, ...result };
-  }, [refreshTransactions]);
-
-  const value = useMemo(() => ({
-    summary,
-    transactions,
-    insights,
-    loading,
-    error,
-    addTransaction,
-    importTransactions,
-    connectDemoBank,
-    disconnectDemoBank,
-    refreshTransactions,
-  }), [summary, transactions, insights, loading, error, addTransaction, importTransactions, connectDemoBank, disconnectDemoBank, refreshTransactions]);
-
+  if (loading) return <div className="route-loader"><Loader label="Loading your finances" /></div>;
+  if (!insights) return (
+    <div className="route-loader">
+      <div>
+        <p role="alert">{error}</p>
+        <button className="primary-button" onClick={refreshTransactions}>Retry</button>
+        <button className="secondary-button" onClick={logout}>Logout</button>
+      </div>
+    </div>
+  );
+  const value = { transactions, insights, loading, error, ...actions, refreshTransactions };
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }

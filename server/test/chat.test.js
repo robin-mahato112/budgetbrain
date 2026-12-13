@@ -6,6 +6,10 @@ import { AppError } from '../lib/errors.js';
 const userId = '3da104e7-75c7-4d9f-8b16-b2e129cd92db';
 const prismaMock = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
+  plan: { findUnique: vi.fn().mockResolvedValue(null) },
+  schedule: { findMany: vi.fn().mockResolvedValue([]) },
+  shift: { findMany: vi.fn().mockResolvedValue([]) },
+  bankLink: { findUnique: vi.fn().mockResolvedValue(null) },
   transaction: { findMany: vi.fn() },
   chat: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
   message: { createMany: vi.fn() },
@@ -36,7 +40,7 @@ describe('chat API', () => {
   beforeEach(() => {
     process.env.GROQ_API_KEY = 'test-groq-key';
     process.env.GROQ_MODEL = 'llama-3.1-8b-instant';
-    prismaMock.user.findUnique.mockResolvedValue({ id: userId, name: 'Test', email: 'test@example.com', role: 'USER' });
+    prismaMock.user.findUnique.mockResolvedValue({ id: userId, name: 'Test', email: 'test@example.com', role: 'USER', preferences: { allowAiFinancialSummary: true } });
     prismaMock.transaction.findMany.mockReset();
     prismaMock.transaction.findMany.mockResolvedValueOnce([
       { merchant: 'Cafe', category: 'Dining', amount: 120, type: 'EXPENSE', source: 'csv', occurredAt: new Date() },
@@ -55,6 +59,16 @@ describe('chat API', () => {
       choices: [{ message: { content: 'Create a simple spending plan.' } }],
       usage: { prompt_tokens: 10, completion_tokens: 8 },
     });
+  });
+
+  it.each(['chat', 'monthly-diagnosis', 'action-plan', 'explain-safe-to-spend'])('enforces AI opt-out before usage or provider calls for %s', async (endpoint) => {
+    prismaMock.user.findUnique.mockResolvedValueOnce({ id: userId, preferences: { allowAiFinancialSummary: false } });
+    const response = await request(createApp()).post('/api/ai/' + endpoint)
+      .set('Authorization', 'Bearer ' + token).send({ message: 'Explain my budget' });
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('AI_OPT_OUT');
+    expect(usageMock.reserveAiRequest).not.toHaveBeenCalled();
+    expect(groqCreate).not.toHaveBeenCalled();
   });
 
   it('creates a persisted AI conversation', async () => {
